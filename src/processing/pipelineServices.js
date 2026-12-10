@@ -1,4 +1,6 @@
 // Processing layer services: validation (UC-02), consolidation (UC-03) and dataset refresh (risk-score import).
+// Facade: the presentation layer reaches the pipeline only through these functions (validateFile,
+// setFileStatus, consolidate, runRefresh), so pages never depend on rules, adapters or observers directly.
 import { store } from '../data/dataStore.js';
 import { FileStatus, ValidationReport, ConsolidatedDataset, PublishedVersion, Notification } from '../data/models.js';
 import { STUDENTS, ORPHAN_RECORDS, CURRENT_WEEK, COURSES, USERS } from '../data/seed.js';
@@ -6,6 +8,7 @@ import { typeByKey } from '../ingestion/datasetTypes.js';
 import { rulesFor } from './validationRules.js';
 import { nextId } from '../data/dataStore.js';
 import { atRiskStudents } from '../data/measures.js';
+import { RiskScoreCsvAdapter } from './riskScoreAdapter.js';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -139,6 +142,13 @@ export async function runRefresh(onStep) {
       const cons = store.state.consolidations[c.id];
       const risk = store.latestFile(c.id, CURRENT_WEEK, 'risk_scores');
       if (cons?.week === CURRENT_WEEK && risk?.status === FileStatus.PASSED) {
+        // Adapter: external CSV rows → internal RiskScore objects → stored for this week.
+        if (risk.rows?.length) {
+          const byId = Object.fromEntries(STUDENTS[c.id].map((st) => [st.id, st]));
+          for (const rs of RiskScoreCsvAdapter.toRiskScores(risk.rows)) {
+            if (rs.courseId === c.id && byId[rs.studentId]) byId[rs.studentId].riskByWeek[CURRENT_WEEK] = rs.score;
+          }
+        }
         courseWeeks[c.id] = CURRENT_WEEK;
         moved.push(c.id);
       } else if (cons?.week === CURRENT_WEEK && risk && risk.status !== FileStatus.PASSED) {

@@ -9,7 +9,7 @@ const ARCH = [
     layer: 'presentation', title: 'Presentation layer', sub: 'Power BI report & dashboard',
     comps: [
       { id: 'pages', name: 'Report pages', tech: 'Power BI report (custom SAGE theme, page navigator)', desc: 'Course dashboard and predictive risk pages for lecturers; pipeline and validation pages for administrators.', ucs: 'UC-02, UC-04, UC-05', page: { lecturer: 'overview', admin: 'validation' } },
-      { id: 'drill', name: 'Drillthrough & tooltips', tech: 'Drillthrough page + 320×240 report page tooltip', desc: 'Student signal timeline opened from any student row; mini profile on hover keeps pages uncluttered.', ucs: 'UC-04', page: { lecturer: 'overview' } },
+      { id: 'drill', name: 'Drillthrough & tooltips', tech: 'Drillthrough page + 320×240 report page tooltip', desc: 'Student page opened from any student row: marks, online activity and risk compared with the class; mini profile on hover keeps pages uncluttered.', ucs: 'UC-04', page: { lecturer: 'overview' } },
       { id: 'alerts', name: 'Data alerts & subscriptions', tech: 'Dashboard card data alert, email subscription', desc: 'Lecturer-owned personal thresholds and subscriptions. They never change the agreed risk criteria.', ucs: 'UC-06', page: { lecturer: 'alerts' } },
     ],
   },
@@ -18,16 +18,16 @@ const ARCH = [
     comps: [
       { id: 'model', name: 'Semantic model', tech: 'Power BI import model (≤ 1 GB, Pro licence)', desc: 'Consolidated students, courses, registrations, assessments, LMS activity and imported risk scores.', ucs: 'UC-03, UC-05' },
       { id: 'measures', name: 'DAX measures', tech: 'DAX (averages, submission rate, at-risk count)', desc: 'Every number on a page is a measure, so calculations are defined once (NFR-21).', ucs: 'UC-04, UC-05' },
-      { id: 'criteria', name: 'Agreed risk criteria', tech: 'Model parameters (single location)', desc: 'Admin-controlled thresholds used to classify results (NFR-26).', ucs: 'UC-04, UC-06', page: { admin: 'governance' } },
+      { id: 'criteria', name: 'Agreed risk criteria', tech: 'Model parameters in one shared semantic model (Singleton)', desc: 'Admin-controlled thresholds used to classify results (NFR-26).', ucs: 'UC-04, UC-06', page: { admin: 'governance' } },
       { id: 'versions', name: 'Published versions', tech: 'Last valid published dataset', desc: 'The previous valid version stays live until a new refresh succeeds (C-05, NFR-15).', ucs: 'UC-03', page: { admin: 'pipeline' } },
     ],
   },
   {
     layer: 'processing', title: 'Processing layer', sub: 'Power Query & scheduled refresh',
     comps: [
-      { id: 'validate', name: 'Validation rules', tech: 'Power Query queries per dataset type (rule strategy)', desc: 'Template, required fields, formats, duplicates and identifier consistency.', ucs: 'UC-02', page: { admin: 'validation' } },
+      { id: 'validate', name: 'Validation rules', tech: 'Power Query queries per dataset type (one Strategy per rule)', desc: 'Template, required fields, formats, duplicates and identifier consistency.', ucs: 'UC-02', page: { admin: 'validation' } },
       { id: 'consolidate', name: 'Consolidation', tech: 'Power Query merges on student_id', desc: 'Links records to exactly one student; reports unmatched records.', ucs: 'UC-03', page: { admin: 'pipeline' } },
-      { id: 'import', name: 'Risk-score import', tech: 'Scheduled dataset refresh', desc: 'Imports only Passed risk-score CSV files, then notifies alert and subscription observers.', ucs: 'UC-05, UC-06', page: { admin: 'pipeline' } },
+      { id: 'import', name: 'Risk-score import', tech: 'Scheduled dataset refresh + CSV adapter', desc: 'Imports only Passed risk-score CSV files, converts each row into the internal risk-score structure (Adapter), then notifies alert and subscription observers (Observer).', ucs: 'UC-05, UC-06', page: { admin: 'pipeline' } },
     ],
   },
   {
@@ -55,7 +55,7 @@ export function Architecture() {
       <div className="grid g-main">
         <div className="stack">
           <p className="muted" style={{ margin: 0 }}>
-            Live view of the Layered Architecture selected in Section 2.1. Data moves upward from ingestion to presentation; each layer depends only on the layer below it. Select a component to see its role and open the screen that uses it.
+            Live view of the Layered Architecture selected in Section 2.1. Data moves upward from ingestion to presentation, and each layer receives data only from the layer directly below it. Identity and access applies to every layer; the Python model sits outside the SAGE boundary. Select a component to see its role and open the screen that uses it.
           </p>
           <div className="arch">
             <div className="arch-layers">

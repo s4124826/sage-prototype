@@ -183,5 +183,7 @@ class DataStore {
   }
 }
 
+// Singleton: one shared store stands in for the single published semantic model and SharePoint library,
+// so every page, measure and alert reads the same data and the same agreed risk criteria.
 export const store = new DataStore();
 export { COURSES, STUDENTS, USERS };

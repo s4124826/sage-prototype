@@ -294,7 +294,7 @@ function RefreshPanel() {
   }
 
   return (
-    <Bp id="refresh-panel" layer="data" tech="Power BI scheduled dataset refresh" trace="AC-18 · FR-18 · AC-26 · NFR-03 · NFR-15" note="After a successful refresh the publisher notifies alert and subscription observers (UC-06)." className="card">
+    <Bp id="refresh-panel" layer="processing" tech="Power BI scheduled dataset refresh" trace="AC-18 · FR-18 · AC-26 · NFR-03 · NFR-15" note="After a successful refresh the publisher notifies alert and subscription observers (UC-06)." className="card">
       <div className="card-head">
         <RefreshCw size={18} aria-hidden />
         <div style={{ flex: 1 }}>
