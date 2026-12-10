@@ -1,45 +1,49 @@
 /* SAGE design tokens. Exported to a Power BI theme JSON in /public/sage-powerbi-theme.json */
 :root {
-  --font-ui: 'Segoe UI', 'Inter', system-ui, -apple-system, sans-serif;
+  --font-ui: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
   --font-display: 'Fraunces', Georgia, 'Times New Roman', serif;
 
-  --bg: #f5f1e8;
-  --bg-grain: #efe9dc;
+  /* Calm neutral canvas: colour is reserved for status and the one primary action */
+  --bg: #f5f6f8;
+  --bg-grain: #f5f6f8;
   --surface: #ffffff;
-  --surface-2: #faf8f3;
-  --surface-3: #f2eee5;
-  --line: #e4ddcf;
-  --line-strong: #cfc6b4;
-  --ink: #12262d;
-  --ink-2: #33474e;
-  --muted: #56676d;
-  --rail: #0f2a33;
-  --rail-2: #16363f;
-  --rail-ink: #e8efee;
-  --rail-muted: #9fb5b6;
+  --surface-2: #f9fafb;
+  --surface-3: #f1f3f5;
+  --line: #e6e8eb;
+  --line-strong: #d0d5db;
+  --ink: #111827;
+  --ink-2: #374151;
+  --muted: #6b7280;
+  --rail: #ffffff;
+  --rail-2: #f3f5f7;
+  --rail-ink: #1f2937;
+  --rail-muted: #6b7280;
+  --rail-line: #e6e8eb;
+  --rail-active: #e7f2f4;
+  --rail-active-ink: #0b5563;
 
-  --primary: #0e5e6f;
-  --primary-strong: #0a4654;
-  --primary-soft: #e1eeef;
+  --primary: #0f6e7e;
+  --primary-strong: #0b5563;
+  --primary-soft: #e7f2f4;
   --gold: #f2c46d;
   --gold-ink: #6b4a00;
 
   /* Status (Okabe-Ito based; text variants darkened for 4.5:1 on white) */
   --ok: #0072b2;
   --ok-text: #005a8c;
-  --ok-soft: #e3f0f8;
+  --ok-soft: #eaf3fa;
   --watch: #e69f00;
-  --watch-text: #8a5a00;
-  --watch-soft: #fdf2d9;
+  --watch-text: #85570a;
+  --watch-soft: #fdf5e3;
   --concern: #d55e00;
   --concern-text: #a5470a;
-  --concern-soft: #fbe7da;
+  --concern-soft: #fdeee4;
   --na: #6b7280;
   --na-text: #4b5563;
-  --na-soft: #eceef1;
+  --na-soft: #f0f1f3;
   --good: #009e73;
   --good-text: #00745a;
-  --good-soft: #def3ec;
+  --good-soft: #e5f5ef;
 
   /* Blueprint layer colours */
   --l-ingestion: #7c3aed;
@@ -49,11 +53,11 @@
   --l-iam: #b26b00;
   --l-external: #6b7280;
 
-  --radius: 14px;
-  --radius-sm: 9px;
-  --shadow-1: 0 1px 2px rgba(18, 38, 45, 0.06), 0 1px 1px rgba(18, 38, 45, 0.04);
-  --shadow-2: 0 10px 30px -12px rgba(18, 38, 45, 0.25);
-  --focus: 0 0 0 3px #ffffff, 0 0 0 5px #0e5e6f;
+  --radius: 12px;
+  --radius-sm: 8px;
+  --shadow-1: none;
+  --shadow-2: 0 12px 32px -12px rgba(17, 24, 39, 0.22);
+  --focus: 0 0 0 2px #ffffff, 0 0 0 4px #0f6e7e;
   --hatch: repeating-linear-gradient(135deg, rgba(107, 114, 128, 0.18) 0 6px, transparent 6px 12px);
 }
 
@@ -68,8 +72,13 @@
   --ink: #edf3f2;
   --ink-2: #c9d6d6;
   --muted: #9db1b3;
-  --rail: #08161b;
-  --rail-2: #0f2229;
+  --rail: #0f1d22;
+  --rail-2: #16282f;
+  --rail-ink: #e5eded;
+  --rail-muted: #9db1b3;
+  --rail-line: #22373f;
+  --rail-active: #173c45;
+  --rail-active-ink: #9fdbe6;
   --primary: #4fb3c4;
   --primary-strong: #7fcbd8;
   --primary-soft: #173c45;
@@ -99,10 +108,13 @@
   --ink: #000000;
   --ink-2: #000000;
   --muted: #1f1f1f;
-  --rail: #000000;
-  --rail-2: #1a1a1a;
-  --rail-ink: #ffffff;
-  --rail-muted: #ffffff;
+  --rail: #ffffff;
+  --rail-2: #f0f0f0;
+  --rail-ink: #000000;
+  --rail-muted: #1f1f1f;
+  --rail-line: #000000;
+  --rail-active: #000000;
+  --rail-active-ink: #ffffff;
   --primary: #00406b;
   --primary-strong: #00203a;
   --primary-soft: #e6f0ff;

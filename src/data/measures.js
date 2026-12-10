@@ -119,12 +119,12 @@ export function observedIndicators(m) {
   const medMark = median(peers.map((p) => p.avgMark).filter((x) => x != null));
   const medLms = median(peers.map((p) => p.lmsCurrent).filter((x) => x != null));
   const out = [];
-  if (m.missing > 0) out.push({ tone: 'concern', text: `${m.missing} assessment${m.missing > 1 ? 's' : ''} not submitted` });
-  if (m.late > 0) out.push({ tone: 'watch', text: `${m.late} late submission${m.late > 1 ? 's' : ''}` });
-  if (m.lmsTrend != null && m.lmsTrend <= -0.3) out.push({ tone: 'concern', text: `LMS activity down ${Math.round(-m.lmsTrend * 100)}% since week 1–2` });
-  if (m.lmsCurrent != null && medLms && m.lmsCurrent < medLms * 0.6) out.push({ tone: 'watch', text: `This week's LMS activity ${m.lmsCurrent} vs class median ${Math.round(medLms)}` });
-  if (m.avgMark != null && medMark && m.avgMark < medMark - 12) out.push({ tone: 'watch', text: `Average mark ${Math.round(m.avgMark)} vs class median ${Math.round(medMark)}` });
-  if (!out.length) out.push({ tone: 'ok', text: 'No unusual indicators this week' });
+  if (m.missing > 0) out.push({ tone: 'concern', text: `Has not handed in ${m.missing} piece${m.missing > 1 ? 's' : ''} of work` });
+  if (m.late > 0) out.push({ tone: 'watch', text: `Handed in ${m.late} piece${m.late > 1 ? 's' : ''} of work late` });
+  if (m.lmsTrend != null && m.lmsTrend <= -0.3) out.push({ tone: 'concern', text: `Online activity is ${Math.round(-m.lmsTrend * 100)}% lower than in the first weeks` });
+  if (m.lmsCurrent != null && medLms && m.lmsCurrent < medLms * 0.6) out.push({ tone: 'watch', text: `Much less active online than classmates this week (${m.lmsCurrent} vs a typical ${Math.round(medLms)})` });
+  if (m.avgMark != null && medMark && m.avgMark < medMark - 12) out.push({ tone: 'watch', text: `Average mark ${Math.round(m.avgMark)}, below the typical ${Math.round(medMark)} in this class` });
+  if (!out.length) out.push({ tone: 'ok', text: 'Nothing unusual in marks or online activity this week' });
   return out;
 }
 
@@ -136,12 +136,12 @@ export function weeklyBrief(courseId) {
   const prev = known[known.length - 2];
   const lmsDelta = last && prev ? (last.lms - prev.lms) / prev.lms : null;
   const lines = [];
-  if (store.state.demo.noRiskResults) lines.push({ key: 'risk', text: 'Predictive results are not available in the latest refresh, so no students are identified this week.' });
-  else if (k.newlyMeets > 0) lines.push({ key: 'risk', strong: `${k.newlyMeets} student${k.newlyMeets > 1 ? 's' : ''}`, text: `newly meet the agreed risk criteria since the last refresh (${k.atRisk} in total).` });
-  else lines.push({ key: 'risk', strong: `${k.atRisk} student${k.atRisk === 1 ? '' : 's'}`, text: 'meet the agreed risk criteria — no change since the last refresh.' });
-  if (lmsDelta != null) lines.push({ key: 'lms', strong: `LMS activity ${lmsDelta < 0 ? 'fell' : 'rose'} ${Math.abs(Math.round(lmsDelta * 100))}%`, text: `in week ${last.week} compared with week ${prev.week}.` });
+  if (store.state.demo.noRiskResults) lines.push({ key: 'risk', text: 'Risk results are not available this week, so no students are flagged.' });
+  else if (k.newlyMeets > 0) lines.push({ key: 'risk', strong: `${k.newlyMeets} student${k.newlyMeets > 1 ? 's' : ''}`, text: `newly flagged as needing support (${k.atRisk} in total).` });
+  else lines.push({ key: 'risk', strong: `${k.atRisk} student${k.atRisk === 1 ? '' : 's'}`, text: 'flagged as needing support, the same as last week.' });
+  if (lmsDelta != null) lines.push({ key: 'lms', strong: `Online activity ${lmsDelta < 0 ? 'went down' : 'went up'} ${Math.abs(Math.round(lmsDelta * 100))}%`, text: `compared with the week before.` });
   const missingWeek = trend.find((t) => t.lmsMissing);
-  if (missingWeek) lines.push({ key: 'gap', strong: `Week ${missingWeek.week} LMS data is unavailable`, text: 'and is shown as a gap rather than zero.' });
-  else if (k.submissionRate != null) lines.push({ key: 'sub', strong: `${Math.round(k.submissionRate * 100)}% of due work`, text: 'has been submitted so far.' });
+  if (missingWeek) lines.push({ key: 'gap', strong: `Week ${missingWeek.week} online activity is missing`, text: 'so that week is left blank.' });
+  else if (k.submissionRate != null) lines.push({ key: 'sub', strong: `${Math.round(k.submissionRate * 100)}% of work`, text: 'due so far has been handed in.' });
   return lines;
 }

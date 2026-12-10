@@ -1,6 +1,6 @@
-import { ArrowLeft, HeartHandshake, CircleSlash, Info, CheckCircle2, Clock, XCircle, Download } from 'lucide-react';
+import { ArrowLeft, HeartHandshake, CircleSlash, Info, CheckCircle2, Clock, XCircle } from 'lucide-react';
 import { AppShell } from '../../shell/AppShell.jsx';
-import { Bp, RiskChip, useStore, Empty, initials, fmtNum, fmtPct } from '../../components/ui.jsx';
+import { Bp, RiskChip, useStore, Empty, fmtPct, fmtRisk } from '../../components/ui.jsx';
 import { SignalTimeline } from '../../charts/charts.jsx';
 import { studentMetrics, observedIndicators, modelStatus, liveWeek } from '../../../data/measures.js';
 import { canViewCourse } from '../../../iam/accessControl.js';
@@ -9,55 +9,44 @@ import { navigate, useRoute } from '../../router.js';
 import { AccessDenied } from './Overview.jsx';
 import { store } from '../../../data/dataStore.js';
 
-export function RiskCard({ m, compact }) {
+export function RiskCard({ m }) {
   const s = useStore();
   const model = modelStatus();
   const { reviewThreshold: rv, monitorThreshold: mo } = s.criteria;
-  const ind = observedIndicators(m);
   return (
-    <Bp layer="presentation" tech="Card + gauge from imported risk-score CSV" trace="AC-19 · AC-21 · FR-19 · FR-21 · NFR-19" note="Observed indicators are descriptive data from the dashboard, labelled honestly as not a model explanation (the CSV holds only the score)." className="card">
+    <Bp layer="presentation" tech="Card + gauge from imported risk-score CSV" trace="AC-19 · AC-21 · FR-19 · FR-21 · NFR-19" className="card">
       <div className="card-head">
         <div style={{ flex: 1 }}>
-          <h2 className="card-title">Predictive risk result</h2>
-          <p className="card-sub">Model {model.version} · scored for week {liveWeek(m.courseId)}</p>
+          <h2 className="card-title">Chance of needing support</h2>
+          <p className="card-sub">Estimate from the prediction model, week {liveWeek(m.courseId)}</p>
         </div>
-        {m.score != null && model.indicative && <span className="ribbon">Indicative only</span>}
       </div>
       {m.score == null ? (
-        <Empty icon={CircleSlash} title="Assessment unavailable">
-          {store.state.demo.noRiskResults ? 'No usable predictive results were included in the latest refresh.' : 'There is not enough LMS and assessment history for this student yet (e.g. late enrolment), so the model did not produce a score. No risk classification is shown.'}
+        <Empty icon={CircleSlash} title="Not available">
+          {store.state.demo.noRiskResults ? 'Risk results did not arrive in the latest update.' : 'Not enough history yet (for example, a late enrolment).'}
         </Empty>
       ) : (
         <>
-          <div className="row" style={{ alignItems: 'baseline', gap: 12 }}>
-            <span style={{ fontSize: 40, fontWeight: 700, letterSpacing: '-0.02em' }}>{m.score.toFixed(2)}</span>
+          <div className="row" style={{ alignItems: 'center', gap: 12 }}>
+            <span className="big-number">{fmtRisk(m.score)}</span>
             <RiskChip band={m.band} />
           </div>
-          <div className="risk-meter" style={{ margin: '14px 0 34px' }} role="img" aria-label={`Score ${m.score.toFixed(2)} on a scale from 0 to 1. Monitor from ${mo}, review suggested from ${rv}.`}>
+          <div className="risk-meter" style={{ margin: '16px 0 34px' }} role="img" aria-label={`${fmtRisk(m.score)}. Monitor from ${fmtRisk(mo)}, review suggested from ${fmtRisk(rv)}.`}>
             <span className="tick" style={{ left: `${mo * 100}%` }} />
             <span className="tick" style={{ left: `${rv * 100}%` }} />
             <span className="mark" style={{ left: `${m.score * 100}%` }} />
-            <span className="tiny muted" style={{ position: 'absolute', top: 14, left: `${mo * 100}%`, transform: 'translateX(-50%)' }}>Monitor {mo.toFixed(2)}</span>
-            <span className="tiny muted" style={{ position: 'absolute', top: 14, left: `${rv * 100}%`, transform: 'translateX(-50%)' }}>Review {rv.toFixed(2)}</span>
+            <span className="tiny muted" style={{ position: 'absolute', top: 14, left: `${mo * 100}%`, transform: 'translateX(-50%)' }}>Monitor</span>
+            <span className="tiny muted" style={{ position: 'absolute', top: 14, left: `${rv * 100}%`, transform: 'translateX(-50%)' }}>Review</span>
           </div>
-          {!compact && (
-            <>
-              <div className="eyebrow" style={{ marginBottom: 2 }}>Observed indicators</div>
-              <div className="tiny muted" style={{ marginBottom: 4 }}>What the dashboard data shows — not an explanation of the model.</div>
-              {ind.map((i, k) => <div key={k} className="indicator"><span className={`dot ${i.tone}`} aria-hidden />{i.text}</div>)}
-            </>
-          )}
+          {model.indicative && <p className="footnote" style={{ marginTop: 0 }}>Less reliable this week. Rely more on the facts on the left.</p>}
         </>
       )}
-      <div className="human-note" style={{ marginTop: 12 }}>
-        <HeartHandshake size={18} aria-hidden style={{ flex: 'none' }} />
-        <span>This result supports your review. SAGE does not record decisions or contact the student — any follow-up is your professional judgement.</span>
-      </div>
+      <p className="footnote" style={{ marginBottom: 0 }}>This is an estimate, not a grade.</p>
     </Bp>
   );
 }
 
-const STATUS_ICON = { Submitted: [CheckCircle2, 'tone-good'], Late: [Clock, 'tone-watch'], Missing: [XCircle, 'tone-concern'], 'Not enrolled yet': [Info, 'tone-na'], 'Not due': [Clock, 'tone-na'] };
+const STATUS_ICON = { Submitted: [CheckCircle2, 'tone-good'], 'Handed in': [CheckCircle2, 'tone-good'], Late: [Clock, 'tone-watch'], Missing: [XCircle, 'tone-concern'], 'Not enrolled yet': [Info, 'tone-na'], 'Not due': [Clock, 'tone-na'] };
 
 export function StudentDetail() {
   const s = useStore();
@@ -68,7 +57,7 @@ export function StudentDetail() {
 
   if (!student || !canViewCourse(s.session.user, courseId)) {
     return (
-      <AppShell title="Student details" crumbs="Course dashboard › Student">
+      <AppShell title="Student" crumbs="">
         <AccessDenied courseId={courseId || COURSES[2].id} onBack={() => navigate('overview')} />
       </AppShell>
     );
@@ -87,76 +76,85 @@ export function StudentDetail() {
   });
   const course = COURSES.find((c) => c.id === courseId);
 
+  const ind = observedIndicators(m);
+  const due = student.assessments.filter((a) => a.week <= week);
+
   return (
-    <AppShell title={m.name} crumbs={`Course dashboard › ${courseId} › Student (drillthrough)`}>
+    <AppShell title={m.name} crumbs={`Student ${m.id} · ${course.id} ${course.name}`}>
       <div className="stack">
-        <div className="row">
-          <button className="btn ghost" onClick={back}><ArrowLeft size={16} aria-hidden /> Back to {courseId} dashboard</button>
-          <span className="spacer" />
-          <button className="btn sm" onClick={() => store.toast('info', 'Export to PDF', 'Exports this drillthrough page for your records. Row-level security still applies.')}><Download size={14} aria-hidden /> Export view</button>
+        <div>
+          <button className="btn" onClick={back}><ArrowLeft size={16} aria-hidden /> Back to student list</button>
         </div>
-        <Bp layer="presentation" tech="Drillthrough page (student_id, course_id)" trace="UC-04 step 4 · AC-15" className="card">
-          <div className="profile">
-            <div className="avatar" aria-hidden>{initials(m.name)}</div>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <h2 className="section" style={{ margin: 0 }}>{m.name}</h2>
-              <div className="small muted">{m.id} · {m.program} · cohort {student.cohort} · {course.id} {course.name}</div>
+
+        <div className="grid g-main" style={{ alignItems: 'start' }}>
+          <Bp layer="presentation" tech="Drillthrough page (student_id, course_id)" trace="UC-04 step 4 · AC-15" note="Observed indicators are descriptive data, labelled honestly as not a model explanation (the CSV holds only the score)." className="card">
+            <div className="card-head">
+              <div style={{ flex: 1 }}>
+                <h2 className="card-title" style={{ fontSize: 18 }}>What we noticed</h2>
+                <p className="card-sub">From this student’s marks, submissions and online activity</p>
+              </div>
+              <RiskChip band={m.band} />
             </div>
-            <RiskChip band={m.band} />
+            <ul className="notice-list">
+              {ind.map((i, k) => <li key={k}><span className={`dot ${i.tone}`} aria-hidden />{i.text}</li>)}
+            </ul>
+            <div className="grid g-4 facts">
+              <div><span>Average mark</span><strong>{m.avgMark == null ? '—' : Math.round(m.avgMark)}</strong></div>
+              <div><span>Work handed in</span><strong>{fmtPct(m.submissionRate)}</strong></div>
+              <div><span>Online actions so far</span><strong>{m.lmsTotal}</strong></div>
+              <div><span>Last logged in</span><strong>{m.lastAccess}</strong></div>
+            </div>
+            <div className="human-note" style={{ marginTop: 16 }}>
+              <HeartHandshake size={18} aria-hidden style={{ flex: 'none' }} />
+              <span>You decide whether to follow up. SAGE never contacts the student.</span>
+            </div>
+          </Bp>
+          <RiskCard m={m} />
+        </div>
+
+        <Bp layer="presentation" tech="Combo chart (LMS bars, mark line, class median)" trace="AC-13 · AC-14 · AC-17" className="card">
+          <div className="card-head">
+            <div style={{ flex: 1 }}>
+              <h2 className="card-title">Week by week</h2>
+              <p className="card-sub">Bars = online activity · dots = marks · dashed line = a typical student in this class</p>
+            </div>
           </div>
-          <div className="grid g-4" style={{ marginTop: 16, gap: 10 }}>
-            <div><div className="tiny muted">Average mark</div><div style={{ fontSize: 22, fontWeight: 700 }}>{fmtNum(m.avgMark)}</div></div>
-            <div><div className="tiny muted">Submission rate</div><div style={{ fontSize: 22, fontWeight: 700 }}>{fmtPct(m.submissionRate)}</div></div>
-            <div><div className="tiny muted">LMS actions to date</div><div style={{ fontSize: 22, fontWeight: 700 }}>{m.lmsTotal}</div></div>
-            <div><div className="tiny muted">Last LMS access</div><div style={{ fontSize: 22, fontWeight: 700 }}>{m.lastAccess}</div></div>
+          <SignalTimeline data={timeline} classLms={classLms} />
+          <div className="legend-row">
+            <span><i style={{ background: 'var(--primary)', opacity: 0.75 }} />Online activity</span>
+            <span><i style={{ background: 'var(--gold)', borderRadius: '50%' }} />Mark</span>
+            <span><i style={{ background: 'var(--concern)' }} />Missed work</span>
+            <span><i style={{ border: '2px dashed var(--muted)', background: 'transparent' }} />Typical student</span>
+            <span><i style={{ background: 'var(--hatch)' }} />No data</span>
           </div>
         </Bp>
 
-        <div className="grid g-main" style={{ alignItems: 'start' }}>
-          <div className="stack">
-            <Bp layer="presentation" tech="Combo chart (LMS bars, mark line, class median)" trace="AC-13 · AC-14 · AC-17" note="Marks and engagement on one aligned weekly axis so a drop in one can be read against the other." className="card">
-              <div className="card-head">
-                <div style={{ flex: 1 }}>
-                  <h2 className="card-title">Signal timeline</h2>
-                  <p className="card-sub">Weekly LMS activity with marks for work due that week</p>
-                </div>
-              </div>
-              <SignalTimeline data={timeline} classLms={classLms} />
-              <div className="legend-row">
-                <span><i style={{ background: 'var(--primary)', opacity: 0.75 }} />LMS actions</span>
-                <span><i style={{ background: 'var(--concern)' }} />Week with missed work</span>
-                <span><i style={{ background: 'var(--gold)', borderRadius: '50%' }} />Mark</span>
-                <span><i style={{ border: '2px dashed var(--muted)', background: 'transparent' }} />Class median LMS</span>
-                <span><i style={{ background: 'var(--hatch)' }} />Data unavailable</span>
-              </div>
-            </Bp>
-            <Bp layer="presentation" tech="Table visual" trace="AC-13 · FR-13" className="card flush">
-              <div style={{ padding: '14px 18px' }}><h2 className="card-title">Assessments</h2></div>
-              <div className="table-wrap">
-                <table className="data">
-                  <thead><tr><th>Assessment</th><th className="num">Due</th><th className="num">Weight</th><th>Submission</th><th className="num">Mark</th></tr></thead>
-                  <tbody>
-                    {student.assessments.map((a) => {
-                      const notDue = a.week > week;
-                      const status = notDue ? 'Not due' : a.status;
-                      const [I, tone] = STATUS_ICON[status];
-                      return (
-                        <tr key={a.id}>
-                          <td><strong>{a.name}</strong></td>
-                          <td className="num">Week {a.week}</td>
-                          <td className="num">{a.weight}%</td>
-                          <td><span className={`chip ${tone}`}><I size={13} aria-hidden />{status}</span></td>
-                          <td className="num">{notDue || a.mark == null ? <span className="muted">—</span> : a.mark}</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </Bp>
+        <Bp layer="presentation" tech="Table visual" trace="AC-13 · FR-13" className="card flush">
+          <div className="row" style={{ padding: '20px 22px 14px' }}>
+            <h2 className="card-title">Assessments</h2>
+            <span className="muted">{due.length} of {student.assessments.length} due so far</span>
           </div>
-          <RiskCard m={m} />
-        </div>
+          <div className="table-wrap">
+            <table className="data">
+              <thead><tr><th>Assessment</th><th>Due</th><th>Status</th><th className="num">Mark</th></tr></thead>
+              <tbody>
+                {student.assessments.map((a) => {
+                  const notDue = a.week > week;
+                  const status = notDue ? 'Not due' : a.status;
+                  const [I, tone] = STATUS_ICON[status];
+                  return (
+                    <tr key={a.id}>
+                      <td><strong>{a.name}</strong><div className="tiny muted">{a.weight}% of the course</div></td>
+                      <td>Week {a.week}</td>
+                      <td><span className={`chip ${tone}`}><I size={13} aria-hidden />{status}</span></td>
+                      <td className="num">{notDue || a.mark == null ? <span className="muted">—</span> : <strong>{a.mark}</strong>}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </Bp>
       </div>
     </AppShell>
   );

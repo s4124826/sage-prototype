@@ -51,7 +51,7 @@ export function Architecture() {
   const target = sel.page?.[role];
 
   return (
-    <AppShell title="SAGE layered architecture" crumbs="Architecture">
+    <AppShell title="Architecture" crumbs="How SAGE is built: four layers plus identity and access">
       <div className="grid g-main">
         <div className="stack">
           <p className="muted" style={{ margin: 0 }}>

@@ -11,10 +11,10 @@ import { navigate } from '../../router.js';
 
 const STATIONS = [
   { key: 'upload', label: 'Upload', icon: Upload, layer: 'Ingestion' },
-  { key: 'validate', label: 'Validate', icon: ShieldCheck, layer: 'Processing' },
-  { key: 'consolidate', label: 'Consolidate', icon: Merge, layer: 'Processing' },
-  { key: 'score', label: 'Score (external)', icon: Cpu, layer: 'External', external: true },
-  { key: 'refresh', label: 'Refresh & publish', icon: RefreshCw, layer: 'Data → Presentation' },
+  { key: 'validate', label: 'Check', icon: ShieldCheck, layer: 'Processing' },
+  { key: 'consolidate', label: 'Combine', icon: Merge, layer: 'Processing' },
+  { key: 'score', label: 'Score', icon: Cpu, layer: 'External', external: true },
+  { key: 'refresh', label: 'Publish', icon: RefreshCw, layer: 'Data → Presentation' },
 ];
 
 function courseProgress(courseId) {
@@ -53,20 +53,20 @@ export function Pipeline() {
   };
 
   return (
-    <AppShell title="Data pipeline" crumbs={`Week ${CURRENT_WEEK} · UC-03 consolidation & refresh`}>
+    <AppShell title="Data pipeline" crumbs={`Week ${CURRENT_WEEK}: from uploaded files to the lecturer dashboard`}>
       <div className="stack">
         <Bp layer="processing" tech="Layered flow: SharePoint → Power Query → semantic model → report" trace="UC-01 → UC-03 → UC-05 · Section 2.1.2" note="The metro line is the Layered Architecture drawn as a working screen: each station is a layer boundary." className="card">
           <div className="card-head">
             <div>
-              <h2 className="card-title">Week {CURRENT_WEEK} batch, by course</h2>
-              <p className="card-sub">Select a station to continue that step. The dashed segment runs outside SAGE (Python scoring on a university-managed device).</p>
+              <h2 className="card-title">Progress by course</h2>
+              <p className="card-sub">Click a step to open it. The dashed step runs outside SAGE.</p>
             </div>
           </div>
           <div className="metro" style={{ gridTemplateColumns: '170px repeat(5, minmax(0, 1fr))' }} role="table" aria-label="Pipeline status by course">
             <div role="row" style={{ display: 'contents' }}>
               <div className="metro-head" role="columnheader" style={{ textAlign: 'left' }}>Course</div>
               {STATIONS.map((st) => (
-                <div key={st.key} className={`metro-head ${st.external ? 'external' : ''}`} role="columnheader">{st.label}<div className="tiny" style={{ textTransform: 'none', letterSpacing: 0, fontWeight: 500 }}>{st.layer}</div></div>
+                <div key={st.key} className={`metro-head ${st.external ? 'external' : ''}`} role="columnheader">{st.label}{s.blueprint && <div className="tiny muted" style={{ fontWeight: 500 }}>{st.layer}</div>}</div>
               ))}
             </div>
             {COURSES.map((c) => {
@@ -83,7 +83,7 @@ export function Pipeline() {
                         <button className={`station ${state}`} onClick={() => openStation(c.id, st.key)} aria-label={`${c.id} ${st.label}: ${STATE_TEXT[state]}`}>
                           <Icon size={16} aria-hidden />
                         </button>
-                        <span className="station-label">{STATE_TEXT[state]}</span>
+                        {(state === 'current' || state === 'blocked') && <span className={`station-label ${state}`}>{STATE_TEXT[state]}</span>}
                       </div>
                     );
                   })}
@@ -96,12 +96,10 @@ export function Pipeline() {
         <Bp layer="data" tech="Last valid published dataset (C-05)" trace="NFR-15 · AF-03.3" className="safety-net">
           <LifeBuoy size={22} color="var(--good-text)" aria-hidden />
           <div style={{ flex: 1 }}>
-            <strong>Safety net: version {s.liveVersion} is live for lecturers</strong>
-            <div className="small muted">Published {live ? fmtDateTime(live.publishedAt) : ''}. It stays on every dashboard until a new refresh succeeds — failed uploads, validations, consolidations or refreshes never replace it.</div>
+            <strong>Lecturers are seeing version {s.liveVersion}</strong>
+            <div className="small muted">Published {live ? fmtDateTime(live.publishedAt) : ''}. It stays live until a new update succeeds.</div>
           </div>
-          <div className="row hide-sm" style={{ gap: 6 }}>
-            {COURSES.map((c) => <span key={c.id} className="chip tone-good">{c.id} · wk {live?.courseWeeks[c.id]}</span>)}
-          </div>
+
         </Bp>
 
         <div className="grid g-2" style={{ alignItems: 'start' }}>
@@ -141,14 +139,14 @@ function ConsolidationPanel({ courseId, setCourseId }) {
       <div className="card-head">
         <Merge size={18} aria-hidden />
         <div style={{ flex: 1 }}>
-          <h2 className="card-title">Consolidate student data</h2>
-          <p className="card-sub">Combines the five validated datasets into one unified view. Risk scores stay a separate input.</p>
+          <h2 className="card-title">Combine files</h2>
+          <p className="card-sub">Join the five checked files into one view per course</p>
         </div>
       </div>
       <div className="slicer" role="group" aria-label="Course" style={{ marginBottom: 12 }}>
         {COURSES.map((c) => <button key={c.id} aria-pressed={courseId === c.id} onClick={() => { setCourseId(c.id); setError(null); }}>{c.id}</button>)}
       </div>
-      <div className="eyebrow" style={{ marginBottom: 6 }}>Gate · all five must be Passed</div>
+      <div className="eyebrow" style={{ marginBottom: 8 }}>All five must pass</div>
       <div style={{ display: 'grid', gap: 6, marginBottom: 14 }}>
         {STUDENT_DATASETS.map((t, i) => {
           const f = p.latest[i];
@@ -172,20 +170,20 @@ function ConsolidationPanel({ courseId, setCourseId }) {
         </ol>
       ) : (
         <button className="btn primary" disabled={!ready || done} onClick={run} style={{ width: '100%' }}>
-          <Merge size={16} aria-hidden /> {done ? `Week ${CURRENT_WEEK} already consolidated` : ready ? `Consolidate ${courseId} · week ${CURRENT_WEEK}` : 'Locked until all five datasets pass validation'}
+          <Merge size={16} aria-hidden /> {done ? `Week ${CURRENT_WEEK} already combined` : ready ? `Combine ${courseId}` : 'Waiting for all five files to pass'}
         </button>
       )}
       {!ready && !done && step == null && (
-        <p className="tiny muted" style={{ marginBottom: 0 }}>AF-03.1: SAGE blocks consolidation while any dataset is Pending validation, Requires correction or missing. Open <button className="btn sm ghost" style={{ padding: '0 4px', minHeight: 0 }} onClick={() => navigate('validation')}>Validation</button> to resolve it.</p>
+        <p className="footnote" style={{ marginTop: 10 }}>Unlocks when all five files have passed. <button className="btn sm ghost" style={{ padding: '0 4px', minHeight: 0 }} onClick={() => navigate('validation')}>Open validation</button></p>
       )}
       {error === 'failed' && (
-        <div style={{ marginTop: 12 }}><Banner kind="error" title="Consolidation failed — nothing was replaced">The merge stopped while linking LMS records. The previously published dataset is still live. Select Consolidate again; if it keeps failing, check the audit log.</Banner></div>
+        <div style={{ marginTop: 12 }}><Banner kind="error" title="Couldn’t combine the files">Nothing was changed and lecturers still see the last version. Try again.</Banner></div>
       )}
 
       {cons && (
         <>
           <hr className="divider" />
-          <div className="eyebrow" style={{ marginBottom: 8 }}>{done ? 'Latest result' : `Last consolidated: week ${cons.week}`}</div>
+          <div className="eyebrow" style={{ marginBottom: 8 }}>{done ? 'Result' : `Last combined: week ${cons.week}`}</div>
           <div className="grid g-3" style={{ gap: 8 }}>
             <div className="card" style={{ padding: 12 }}><Users size={16} aria-hidden className="muted" /><div className="kpi-value" style={{ fontSize: 22 }}>{cons.matchedStudents}</div><div className="tiny muted">students matched</div></div>
             <div className="card" style={{ padding: 12 }}><Link2 size={16} aria-hidden className="muted" /><div className="kpi-value" style={{ fontSize: 22 }}>{cons.linkedRecords}</div><div className="tiny muted">records linked</div></div>
@@ -193,9 +191,9 @@ function ConsolidationPanel({ courseId, setCourseId }) {
           </div>
           {cons.unmatched.length > 0 && (
             <div style={{ marginTop: 10 }}>
-              <Banner kind="warn" title="Unmatched records were excluded, not guessed (AF-03.2)">
+              <Banner kind="warn" title="Some records didn’t match a student and were left out">
                 {cons.unmatched.map((u) => (
-                  <div key={u.studentId} className="small">{u.dataset}, row {u.row}: <span className="mono">{u.studentId}</span> — {u.reason} Check the student ID with Student Records and re-upload if needed.</div>
+                  <div key={u.studentId} className="small">{u.dataset}, row {u.row}: <span className="mono">{u.studentId}</span>. Check this ID with Student Records.</div>
                 ))}
               </Banner>
             </div>
@@ -231,8 +229,8 @@ function RefreshPanel() {
       <div className="card-head">
         <RefreshCw size={18} aria-hidden />
         <div style={{ flex: 1 }}>
-          <h2 className="card-title">Dataset refresh</h2>
-          <p className="card-sub">Imports only <strong>Passed</strong> risk-score files, refreshes the model, evaluates the agreed criteria and notifies lecturers. One refresh at a time.</p>
+          <h2 className="card-title">Publish update</h2>
+          <p className="card-sub">Send checked data to lecturers and trigger their alerts</p>
         </div>
       </div>
       <div style={{ display: 'grid', gap: 6, marginBottom: 14 }}>
@@ -258,14 +256,14 @@ function RefreshPanel() {
         </ol>
       ) : (
         <button className="btn primary" onClick={run} disabled={s.refreshRunning} style={{ width: '100%' }}>
-          <RefreshCw size={16} aria-hidden /> Run scheduled refresh now (demo)
+          <RefreshCw size={16} aria-hidden /> Publish now
         </button>
       )}
-      <p className="tiny muted" style={{ marginBottom: 0 }}>Courses whose files are not ready keep their previous week. Unvalidated risk scores are never imported (AF-02.2 exception path).</p>
-      {error === 'failed' && <div style={{ marginTop: 12 }}><Banner kind="error" title={`Refresh failed — version ${s.liveVersion} is still live`}>The model refresh stopped before publishing, so lecturers keep seeing the last valid data (NFR-15). Run the refresh again; no data was lost.</Banner></div>}
+      <p className="footnote" style={{ marginTop: 10 }}>Courses that aren’t ready keep last week’s data.</p>
+      {error === 'failed' && <div style={{ marginTop: 12 }}><Banner kind="error" title="Update failed">Lecturers still see version {s.liveVersion}. No data was lost. Try again.</Banner></div>}
 
       <hr className="divider" />
-      <div className="row" style={{ marginBottom: 8 }}><History size={16} aria-hidden /><span className="eyebrow">Refresh history</span></div>
+      <div className="row" style={{ marginBottom: 8 }}><History size={16} aria-hidden /><span className="eyebrow">History</span></div>
       <div style={{ display: 'grid', gap: 8 }}>
         {[...s.refreshHistory].reverse().slice(0, 5).map((r) => (
           <div key={r.id} className="row" style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}>

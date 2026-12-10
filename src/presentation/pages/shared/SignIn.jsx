@@ -58,7 +58,7 @@ export function SignIn() {
             <div key={t} style={{ background: 'rgba(255,255,255,0.05)', borderRadius: 12, padding: 12 }}>
               <I size={18} color="#F2C46D" aria-hidden />
               <div style={{ fontWeight: 600, marginTop: 6, fontSize: 13 }}>{t}</div>
-              <div style={{ color: 'var(--rail-muted)', fontSize: 12 }}>{d}</div>
+              <div style={{ color: '#b9cccd', fontSize: 12 }}>{d}</div>
             </div>
           ))}
         </div>

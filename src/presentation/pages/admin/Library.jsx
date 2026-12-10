@@ -78,11 +78,11 @@ export function Library() {
   const t = typeByKey[type];
 
   return (
-    <AppShell title="Upload student data" crumbs="Data library · UC-01">
+    <AppShell title="Upload data" crumbs="Add this week’s exports. Every file is checked before lecturers can see it.">
       <div className="stack">
         {user.canUpload === false && (
           <Banner kind="warn" title={`Signed in as ${user.name} — no upload permission`}>
-            This account can view the library but SharePoint will reject uploads (AF-01.2). Use Demo scenarios to switch back to an authorised administrator.
+            This account can view files but cannot upload. Switch account in Demo scenarios.
           </Banner>
         )}
         <div className="grid g-main">
@@ -90,18 +90,17 @@ export function Library() {
             <div className="card-head">
               <div>
                 <h2 className="card-title">New upload · week {CURRENT_WEEK}</h2>
-                <p className="card-sub">Choose the course and dataset type, then drop the exported file. Files are stored as <strong>Pending validation</strong>.</p>
               </div>
             </div>
 
-            <div className="eyebrow" style={{ marginBottom: 6 }}>1 · Course</div>
+            <div className="eyebrow" style={{ marginBottom: 8 }}>1. Course</div>
             <div className="slicer" role="group" aria-label="Course" style={{ marginBottom: 14 }}>
               {COURSES.map((c) => (
                 <button key={c.id} aria-pressed={courseId === c.id} onClick={() => setCourseId(c.id)}>{c.id}</button>
               ))}
             </div>
 
-            <div className="eyebrow" style={{ marginBottom: 6 }}>2 · Dataset type</div>
+            <div className="eyebrow" style={{ marginBottom: 8 }}>2. Which file</div>
             <div className="grid g-3" style={{ gap: 8, marginBottom: 14 }}>
               {DATASET_TYPES.map((d) => {
                 const latest = s.files.filter((f) => f.courseId === courseId && f.week === CURRENT_WEEK && f.datasetType === d.key).sort((a, b) => b.uploadedAt - a.uploadedAt)[0];
@@ -114,7 +113,7 @@ export function Library() {
               })}
             </div>
 
-            <div className="eyebrow" style={{ marginBottom: 6 }}>3 · File</div>
+            <div className="eyebrow" style={{ marginBottom: 8 }}>3. Upload</div>
             <div
               className={`dropzone ${over ? 'over' : ''}`}
               role="button"
@@ -127,14 +126,14 @@ export function Library() {
               onDrop={(e) => { e.preventDefault(); setOver(false); onFiles(e.dataTransfer.files); }}
             >
               <UploadCloud size={30} aria-hidden style={{ color: 'var(--primary)' }} />
-              <div style={{ fontWeight: 700, marginTop: 6 }}>Drop the {t.label} file here, or browse</div>
-              <div className="small muted">Accepted: {ACCEPTED_EXTENSIONS.join(', ')} following the agreed template · uploading to <strong>{courseId}</strong></div>
+              <div style={{ fontWeight: 600, marginTop: 6 }}>Drop the file here or click to browse</div>
+              <div className="small muted">CSV or XLSX · {t.label} · {courseId}</div>
               <input ref={inputRef} type="file" hidden onChange={(e) => { onFiles(e.target.files); e.target.value = ''; }} />
             </div>
 
             {progress != null && (
               <div style={{ marginTop: 14 }} aria-live="polite">
-                <div className="row small" style={{ marginBottom: 6 }}><span>Uploading to SharePoint…</span><span className="spacer" /><span>{progress}%</span></div>
+                <div className="row small" style={{ marginBottom: 6 }}><span>Uploading…</span><span className="spacer" /><span>{progress}%</span></div>
                 <div className="progress"><span style={{ width: `${progress}%` }} /></div>
               </div>
             )}
@@ -143,7 +142,7 @@ export function Library() {
               <div style={{ marginTop: 14 }}>
                 <Banner kind="success" title={`Uploaded: ${result.file.filename}`}
                   action={<button className="btn primary sm" onClick={() => navigate('validation', { file: result.file.id })}>Validate now <ArrowRight size={14} aria-hidden /></button>}>
-                  Stored in the {result.file.courseId} library as version {result.file.version} with status <strong>Pending validation</strong>. It cannot be consolidated until it passes validation.
+                  Saved as version {result.file.version}, waiting to be checked.
                 </Banner>
               </div>
             )}
@@ -152,13 +151,13 @@ export function Library() {
                 <Banner kind="error" title={{ access: 'Upload rejected — access denied', format: 'Unsupported file format', transfer: 'Upload failed' }[result.error.code] || 'Upload failed'}
                   action={result.error.code === 'transfer' && <button className="btn sm" onClick={() => doUpload(lastAttempt.payload, lastAttempt.meta)}><RotateCcw size={14} aria-hidden /> Retry upload</button>}>
                   <div>{result.error.problem}</div>
-                  <div style={{ marginTop: 4 }}><strong style={{ display: 'inline' }}>What to do: </strong>{result.error.action}</div>
+                  <div style={{ marginTop: 4 }}>{result.error.action}</div>
                 </Banner>
               </div>
             )}
 
             <hr className="divider" />
-            <div className="eyebrow" style={{ marginBottom: 8 }}>Sample exports for the demo</div>
+            <div className="eyebrow" style={{ marginBottom: 8 }}>Or try a demo file</div>
             <div className="grid g-2" style={{ gap: 8 }}>
               {SAMPLE_FILES.map((f) => (
                 <button key={f.name} className="sample" onClick={() => useSample(f)} disabled={progress != null}>
@@ -178,7 +177,7 @@ export function Library() {
                 <FileText size={18} aria-hidden />
                 <div>
                   <h2 className="card-title">{t.label} template</h2>
-                  <p className="card-sub">Columns SAGE expects, in this order.</p>
+                  <p className="card-sub">Columns expected, in order</p>
                 </div>
               </div>
               <div className="row" style={{ gap: 6, marginBottom: 12 }}>
@@ -187,23 +186,16 @@ export function Library() {
               <button className="btn sm" onClick={() => download(`${t.key}_template.csv`, templateCsv(t.key))}><Download size={14} aria-hidden /> Download CSV template</button>
               {t.external && (
                 <p className="small muted" style={{ marginBottom: 0 }}>
-                  <Info size={13} aria-hidden style={{ verticalAlign: -2 }} /> Produced outside SAGE by the Python (scikit-learn) scoring script on a university-managed device, then uploaded here and validated like any other file.
+                  Made by the Python scoring script outside SAGE, then checked like any other file.
                 </p>
               )}
-            </Bp>
-            <Bp layer="iam" tech="SharePoint library permissions" trace="C-07 · NFR-06" className="card">
-              <h2 className="card-title">Who can upload</h2>
-              <p className="small muted" style={{ margin: '4px 0 0' }}>
-                Only authorised IT / Data Administrators. One administrator uploads per course at a time (C-05). Every upload, status change and refresh is written to the audit log (C-06).
-              </p>
             </Bp>
           </div>
         </div>
 
         <Bp layer="ingestion" tech="SharePoint library view + Status column" trace="FR-03 · AC-08" className="card flush">
-          <div className="row" style={{ padding: '14px 18px' }}>
-            <FolderOpen size={18} aria-hidden />
-            <h2 className="card-title">SAGE data library</h2>
+          <div className="row" style={{ padding: '18px 22px 12px' }}>
+            <h2 className="card-title">Uploaded files</h2>
             <span className="spacer" />
             <div className="slicer" role="group" aria-label="Teaching week">
               {[CURRENT_WEEK, CURRENT_WEEK - 1].map((w) => <button key={w} aria-pressed={week === w} onClick={() => setWeek(w)}>Week {w}</button>)}

@@ -35,10 +35,10 @@ function hatchDefs(id, color) {
 }
 
 export const INDICATORS = {
-  mark: { label: 'Average mark', key: 'mark', unit: '', kind: 'line', domain: [0, 100], help: 'Average mark of assessments due that week' },
-  submission: { label: 'Submission rate', key: 'submission', unit: '%', kind: 'bar', domain: [0, 100], help: 'Share of work due that week that was submitted' },
-  lms: { label: 'LMS activity', key: 'lms', unit: '', kind: 'bar', domain: [0, 'auto'], help: 'Average LMS actions per student per week' },
-  atRisk: { label: 'At-risk count', key: 'atRisk', unit: '', kind: 'line', domain: [0, 'auto'], help: 'Students meeting the agreed criteria after each refresh' },
+  mark: { label: 'Average mark', key: 'mark', unit: '', kind: 'line', domain: [0, 100], help: 'Average mark for work due each week (out of 100)' },
+  submission: { label: 'Work handed in', key: 'submission', unit: '%', kind: 'bar', domain: [0, 100], help: 'Share of work due each week that was handed in' },
+  lms: { label: 'Online activity', key: 'lms', unit: '', kind: 'bar', domain: [0, 'auto'], help: 'Average actions per student in the learning system (LMS) each week' },
+  atRisk: { label: 'Students needing support', key: 'atRisk', unit: '', kind: 'line', domain: [0, 'auto'], help: 'How many students were flagged each week' },
 };
 
 /** Class trend for the selected indicator. Missing weeks are hatched and labelled, never drawn as zero. */
@@ -113,7 +113,7 @@ export function RiskHistogram({ scores, review, monitor }) {
   const c = useColors();
   const bins = Array.from({ length: 10 }, (_, i) => ({ from: i / 10, label: `${(i / 10).toFixed(1)}`, n: 0 }));
   scores.forEach((s) => { bins[Math.min(9, Math.floor(s * 10))].n++; });
-  const fill = (b) => (b.from + 0.05 >= review ? c.concern : b.from + 0.05 >= monitor ? c.watch : c.ok);
+  const fill = (b) => (b.from + 0.05 >= review ? c.concern : b.from + 0.05 >= monitor ? c.watch : c.na);
   return (
     <div role="img" aria-label={`Risk score distribution: ${bins.map((b) => `${b.label}–${(b.from + 0.1).toFixed(1)}: ${b.n}`).join(', ')}`}>
       <ResponsiveContainer width="100%" height={220}>

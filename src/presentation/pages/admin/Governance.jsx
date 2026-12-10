@@ -33,7 +33,7 @@ export function Governance() {
   };
 
   return (
-    <AppShell title="Risk criteria, model & audit" crumbs="Governance">
+    <AppShell title="Settings" crumbs="Agreed risk thresholds, model quality and audit log">
       <div className="grid g-main" style={{ alignItems: 'start' }}>
         <div className="stack">
           <Bp layer="data" tech="Model parameters in one location (What-if / parameter table)" trace="NFR-26 · NFR-27 · C-07" className="card">
@@ -41,7 +41,7 @@ export function Governance() {
               <SlidersHorizontal size={18} aria-hidden />
               <div>
                 <h2 className="card-title">Agreed risk criteria</h2>
-                <p className="card-sub">Administrator-controlled. Used by every risk band, the at-risk list and alert counts. Changes apply without editing report visuals.</p>
+                <p className="card-sub">Used everywhere students are flagged. Only administrators can change them.</p>
               </div>
             </div>
             {!canChangeRiskCriteria(s.session.user) && <Banner kind="warn" title="Read only">Only IT / Data Administrators can change the agreed criteria.</Banner>}
@@ -56,7 +56,7 @@ export function Governance() {
               </label>
             </div>
             {invalid && <div style={{ marginTop: 10 }}><Banner kind="error" title="Monitor threshold must be lower than Review threshold">Lower the Monitor threshold or raise the Review threshold.</Banner></div>}
-            <div className="eyebrow" style={{ margin: '16px 0 8px' }}>Impact preview (students meeting the criteria)</div>
+            <div className="eyebrow" style={{ margin: '16px 0 8px' }}>Students flagged</div>
             <table className="data">
               <thead><tr><th>Course</th><th className="num">Now</th><th className="num">With draft</th><th className="num">Share of class</th></tr></thead>
               <tbody>
@@ -68,13 +68,13 @@ export function Governance() {
                 })}
               </tbody>
             </table>
-            <p className="tiny muted">Research on early-warning systems suggests flagging far beyond ~15% of a class causes alert fatigue for teaching staff.</p>
+            <p className="footnote" style={{ margin: '10px 0' }}>Flagging much more than about 15% of a class tends to cause alert fatigue.</p>
             <div className="row" style={{ justifyContent: 'flex-end' }}>
               <button className="btn" disabled={!changed} onClick={() => { setReview(s.criteria.reviewThreshold); setMonitor(s.criteria.monitorThreshold); }}>Discard</button>
               <button className="btn primary" disabled={!changed || invalid || !canChangeRiskCriteria(s.session.user)} onClick={save}><Save size={15} aria-hidden /> Apply criteria</button>
             </div>
             <hr className="divider" />
-            <div className="eyebrow" style={{ marginBottom: 6 }}>Change log (NFR-27)</div>
+            <div className="eyebrow" style={{ marginBottom: 6 }}>Change log</div>
             {s.criteriaLog.map((l, i) => (
               <div key={i} className="small" style={{ padding: '4px 0' }}><span className="chip tone-primary">v{l.version}</span> {l.change} <span className="muted">· {l.by} · {fmtAgo(l.at)}</span></div>
             ))}
@@ -98,21 +98,21 @@ export function Governance() {
         <Bp layer="external" tech="Python (scikit-learn) model card" trace="NFR-19 · C-02 · C-08" className="card" style={{ position: 'sticky', top: 96 }}>
           <div className="card-head">
             <Cpu size={18} aria-hidden />
-            <div><h2 className="card-title">Predictive model card</h2><p className="card-sub">Runs outside SAGE; results arrive as a validated risk-score CSV.</p></div>
+            <div><h2 className="card-title">Predictive model card</h2><p className="card-sub">Runs outside SAGE</p></div>
           </div>
           <div className="row" style={{ marginBottom: 12 }}>
-            {m.meets ? <span className="chip tone-good"><CheckCircle2 size={14} aria-hidden /> Meets NFR-19</span> : <span className="ribbon"><AlertTriangle size={14} aria-hidden /> Below NFR-19 — results shown as Indicative only</span>}
+            {m.meets ? <span className="chip tone-good"><CheckCircle2 size={14} aria-hidden /> Meets quality target</span> : <span className="ribbon"><AlertTriangle size={14} aria-hidden /> Below quality target: Indicative only</span>}
           </div>
           <dl className="small" style={{ display: 'grid', gridTemplateColumns: '120px 1fr', rowGap: 8, margin: 0 }}>
             <dt className="muted">Version</dt><dd className="mono" style={{ margin: 0 }}>{m.version}</dd>
             <dt className="muted">Recall (at-risk)</dt><dd style={{ margin: 0 }}><strong>{m.recall.toFixed(2)}</strong> <span className="muted">target ≥ 0.75</span></dd>
             <dt className="muted">Precision</dt><dd style={{ margin: 0 }}><strong>{m.precision.toFixed(2)}</strong> <span className="muted">target ≥ 0.60</span></dd>
             <dt className="muted">Trained on</dt><dd style={{ margin: 0 }}>{m.trainedOn}</dd>
-            <dt className="muted">Inputs</dt><dd style={{ margin: 0 }}>Assessment marks, submission status, LMS activity trend. No sensitive attributes (NFR-08, C-02).</dd>
+            <dt className="muted">Inputs</dt><dd style={{ margin: 0 }}>Assessment marks, submission status, LMS activity trend. No sensitive attributes.</dd>
             <dt className="muted">Output</dt><dd className="mono" style={{ margin: 0, fontSize: 11.5 }}>student_id, course_id, risk_score, model_version, scoring_date</dd>
           </dl>
           <hr className="divider" />
-          <p className="tiny muted" style={{ margin: 0 }}>The model supports lecturer review only. SAGE never records academic or enrolment decisions (AC-21).</p>
+          <p className="footnote">Supports lecturer review only. SAGE never records academic decisions.</p>
         </Bp>
       </div>
     </AppShell>

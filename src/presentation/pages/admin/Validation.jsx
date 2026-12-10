@@ -20,12 +20,12 @@ export function Validation() {
   const file = s.files.find((f) => f.id === fileId);
 
   return (
-    <AppShell title="Validate student data quality" crumbs="Validation · UC-02">
+    <AppShell title="Check data" crumbs="Find and fix problems before files are used">
       <div className="grid" style={{ gridTemplateColumns: 'minmax(0, 290px) minmax(0, 1fr)', alignItems: 'start' }}>
         <Bp layer="ingestion" tech="SharePoint view filtered by Status" trace="AC-08" className="card flush hide-sm" style={{ position: 'sticky', top: 96 }}>
           <div style={{ padding: '14px 16px 8px' }}>
-            <h2 className="card-title">Files to review</h2>
-            <p className="card-sub">Week {CURRENT_WEEK} · Pending or needing correction</p>
+            <h2 className="card-title">Files</h2>
+            <p className="card-sub">Week {CURRENT_WEEK}</p>
           </div>
           <div style={{ display: 'grid', gap: 2, padding: '0 8px 10px' }}>
             {queue.length === 0 && <p className="small muted" style={{ padding: '0 8px' }}>Nothing waiting. Upload a file to validate it.</p>}
@@ -82,7 +82,7 @@ function FileReview({ file }) {
   const decide = (status) => {
     if (setFileStatus(file.id, status)) {
       store.toast(status === FileStatus.PASSED ? 'success' : 'warn', `${file.filename}: ${status}`,
-        status === FileStatus.PASSED ? (t.external ? 'Eligible for import at the next dataset refresh.' : 'Eligible for consolidation (UC-03).') : 'Blocked from consolidation. Upload a corrected file through UC-01.');
+        status === FileStatus.PASSED ? (t.external ? 'Will be included in the next update.' : 'Ready to combine.') : 'Blocked from consolidation. Upload a corrected file through UC-01.');
     }
   };
 
@@ -98,7 +98,7 @@ function FileReview({ file }) {
           <span className="spacer" />
           <FileStatusChip status={file.status} />
         </div>
-        {file.simulatedContent && <p className="tiny muted" style={{ marginBottom: 0 }}>Prototype note: XLSX contents are simulated; CSV files are parsed and checked for real.</p>}
+        {file.simulatedContent && <p className="footnote">Prototype: XLSX contents are simulated.</p>}
 
         {!report && running == null && (
           <div style={{ marginTop: 14 }}>
@@ -134,7 +134,7 @@ function FileReview({ file }) {
                 <div><div><strong>{cleanPct}%</strong><span className="tiny muted">rows clean</span></div></div>
               </div>
               <div style={{ flex: 1, minWidth: 220 }}>
-                <div className="eyebrow">Validation report</div>
+                
                 <h2 className="section" style={{ marginTop: 2 }}>
                   {report.issues.length ? `${report.issues.length} issues in ${report.affectedRows} of ${report.checkedRows} rows` : `No issues in ${report.checkedRows} rows`}
                 </h2>
@@ -214,7 +214,7 @@ function FileReview({ file }) {
               <div className="row">
                 <div style={{ flex: 1, minWidth: 240 }}>
                   <h2 className="card-title">Confirm the outcome</h2>
-                  <p className="card-sub">Only files marked <strong>Passed</strong> continue to {t.external ? 'risk-score import at the next refresh' : 'consolidation'}.</p>
+                  <p className="card-sub">Only passed files move on to the next step.</p>
                 </div>
                 <button className="btn danger" disabled={!report.issues.length} onClick={() => decide(FileStatus.REQUIRES_CORRECTION)}>Mark as Requires correction</button>
                 <button className="btn primary" disabled={report.issues.length > 0} title={report.issues.length ? 'Resolve all issues first' : ''} onClick={() => decide(FileStatus.PASSED)}>
@@ -224,7 +224,7 @@ function FileReview({ file }) {
             ) : file.status === FileStatus.PASSED ? (
               <Banner kind="success" title="Passed — eligible for the next step"
                 action={<button className="btn primary sm" onClick={() => navigate('pipeline')}>Open data pipeline <ArrowRight size={14} aria-hidden /></button>}>
-                {t.external ? 'These risk scores will be imported during the next dataset refresh (UC-05).' : `This ${t.label.toLowerCase()} file can now be consolidated for ${file.courseId} (UC-03).`}
+                {t.external ? 'These scores will be included in the next update.' : `Ready to combine for ${file.courseId}.`}
               </Banner>
             ) : (
               <Banner kind="error" title="Requires correction — blocked from processing"

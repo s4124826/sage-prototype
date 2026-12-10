@@ -1,4 +1,4 @@
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { CheckCircle2, AlertTriangle, XCircle, Clock, HelpCircle, Info, X, ShieldAlert, Eye, CircleSlash } from 'lucide-react';
 import { store } from '../../data/dataStore.js';
 import { FileStatus, RiskBand } from '../../data/models.js';
@@ -23,6 +23,17 @@ export function fmtAgo(ts) {
   return `${d} day${d > 1 ? 's' : ''} ago`;
 }
 export const fmtDateTime = (ts) => new Date(ts).toLocaleString('en-AU', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+/** Risk score (0–1) shown as a plain percentage for non-technical readers. */
+export const fmtRisk = (v) => (v == null ? '—' : `${Math.round(v * 100)}%`);
+export const firstName = (name) => name.replace(/^Dr\.\s*/, 'Dr. ').split(' ').slice(0, name.startsWith('Dr.') ? 2 : 1).join(' ');
+/** Plain words for a change in online activity since the first weeks. */
+export function activityWords(t) {
+  if (t == null) return { text: 'Not enough data', tone: 'muted' };
+  if (t <= -0.3) return { text: '↓ Much less active', tone: 'concern' };
+  if (t <= -0.1) return { text: '↓ Less active', tone: 'watch' };
+  if (t >= 0.1) return { text: '↑ More active', tone: 'good' };
+  return { text: 'About the same', tone: 'muted' };
+}
 export const initials = (name) => name.replace(/^Dr\.\s*/, '').split(' ').filter(Boolean).slice(-2).map((p) => p[0]).join('').toUpperCase();
 
 // ---------- Blueprint wrapper ----------
@@ -78,7 +89,7 @@ export function RiskChip({ band, compact }) {
   const map = {
     [RiskBand.REVIEW]: ['tone-concern', AlertTriangle],
     [RiskBand.MONITOR]: ['tone-watch', Eye],
-    [RiskBand.NONE]: ['tone-ok', CheckCircle2],
+    [RiskBand.NONE]: ['tone-plain', CheckCircle2],
     [RiskBand.UNAVAILABLE]: ['tone-na', CircleSlash],
   };
   const [tone, Icon] = map[band] || ['tone-na', HelpCircle];
@@ -101,6 +112,51 @@ export function Banner({ kind = 'info', title, children, action }) {
       </div>
       {action}
     </div>
+  );
+}
+
+/** Short "how to use this page" guide. Dismissed once, remembered in this browser. */
+export function HowTo({ id, title = 'How to use this page', steps }) {
+  const key = `sage-howto-${id}`;
+  const [open, setOpen] = useState(() => localStorage.getItem(key) !== 'hidden');
+  if (!open) {
+    return <button className="btn sm ghost howto-reopen" onClick={() => { localStorage.removeItem(key); setOpen(true); }}><HelpCircle size={15} aria-hidden /> How to use this page</button>;
+  }
+  return (
+    <div className="howto" role="note" aria-label={title}>
+      <div className="howto-head"><HelpCircle size={18} aria-hidden /><strong>{title}</strong></div>
+      <ol>{steps.map((st, i) => <li key={i}>{st}</li>)}</ol>
+      <button className="btn sm" onClick={() => { localStorage.setItem(key, 'hidden'); setOpen(false); }}>Got it</button>
+    </div>
+  );
+}
+
+/** Page through a list a few rows at a time. Returns the rows for the current page plus a pager. */
+export function usePaged(items, pageSize = 5, resetKey = '') {
+  const [page, setPage] = useState(1);
+  const [lastKey, setLastKey] = useState(resetKey);
+  if (lastKey !== resetKey) { setLastKey(resetKey); setPage(1); }
+  const pages = Math.max(1, Math.ceil(items.length / pageSize));
+  const current = Math.min(page, pages);
+  const start = (current - 1) * pageSize;
+  return { rows: items.slice(start, start + pageSize), page: current, pages, setPage, from: items.length ? start + 1 : 0, to: Math.min(start + pageSize, items.length), total: items.length };
+}
+
+export function Pager({ paged, label = 'students' }) {
+  const { page, pages, setPage, from, to, total } = paged;
+  if (total === 0) return null;
+  const nums = pages <= 7 ? Array.from({ length: pages }, (_, i) => i + 1)
+    : [1, ...(page > 3 ? ['…'] : []), ...[page - 1, page, page + 1].filter((n) => n > 1 && n < pages), ...(page < pages - 2 ? ['…'] : []), pages];
+  return (
+    <nav className="pager" aria-label="Pages">
+      <span className="muted">{from}–{to} of {total} {label}</span>
+      <span className="spacer" />
+      <button className="btn sm" onClick={() => setPage(page - 1)} disabled={page === 1}>‹ Previous</button>
+      {nums.map((n, i) => n === '…'
+        ? <span key={`e${i}`} className="muted" aria-hidden>…</span>
+        : <button key={n} className="pager-num" aria-current={n === page ? 'page' : undefined} aria-label={`Page ${n}`} onClick={() => setPage(n)}>{n}</button>)}
+      <button className="btn sm" onClick={() => setPage(page + 1)} disabled={page === pages}>Next ›</button>
+    </nav>
   );
 }
 
@@ -199,14 +255,14 @@ export function Sparkline({ values, width = 90, height = 26, threshold, color = 
 }
 
 export function Delta({ now, prev, unit = '', goodWhenUp = true, pct = false, digits = 1 }) {
-  if (now == null || prev == null) return <span className="kpi-delta muted">No comparison</span>;
+  if (now == null || prev == null) return <span className="kpi-delta muted">No earlier week to compare</span>;
   const diff = pct ? (now - prev) * 100 : now - prev;
-  if (Math.abs(diff) < 0.05) return <span className="kpi-delta muted">No change vs last week</span>;
+  if (Math.abs(diff) < 0.05) return <span className="kpi-delta muted">Same as last week</span>;
   const up = diff > 0;
   const good = up === goodWhenUp;
   return (
     <span className="kpi-delta" style={{ color: good ? 'var(--good-text)' : 'var(--concern-text)' }}>
-      {up ? '▲' : '▼'} {Math.abs(diff).toFixed(digits)}{pct ? ' pts' : unit} vs last week
+      {up ? '↑ Up' : '↓ Down'} {Math.abs(diff).toFixed(digits)}{pct ? '%' : unit} from last week
     </span>
   );
 }

@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { BellRing, Mail, Pin, Save, Trash2, Info, Inbox, ArrowRight, CalendarClock, ShieldCheck, Bell } from 'lucide-react';
+import { BellRing, Mail, Save, Trash2, Info, ArrowRight, Bell } from 'lucide-react';
 import { AppShell } from '../../shell/AppShell.jsx';
-import { Bp, Banner, Switch, Sparkline, useStore, Empty, fmtAgo, fmtDateTime } from '../../components/ui.jsx';
-import { CourseSlicer, AccessDenied } from './Overview.jsx';
-import { atRiskHistory, atRiskStudents, courseKpis, liveWeek } from '../../../data/measures.js';
+import { Bp, Switch, Sparkline, useStore, Empty, HowTo, fmtRisk, fmtAgo, fmtDateTime } from '../../components/ui.jsx';
+import { CourseBar, AccessDenied } from './Overview.jsx';
+import { atRiskHistory, atRiskStudents, courseKpis } from '../../../data/measures.js';
 import { authorisedCourses, canViewCourse } from '../../../iam/accessControl.js';
 import { DataAlert, EmailSubscription } from '../../../data/models.js';
 import { COURSES } from '../../../data/seed.js';
@@ -17,9 +17,10 @@ export function Alerts() {
   const courseId = params.course || mine[0].id;
   const allowed = canViewCourse(s.session.user, courseId);
   return (
-    <AppShell title="Risk alerts & notifications" crumbs="Alerts · UC-06">
+    <AppShell title="Alerts" crumbs="Get a message when more students need your support, so you don’t have to keep checking">
       <div className="stack">
-        <div className="row"><CourseSlicer courseId={courseId} onSelect={(id) => navigate('alerts', { course: id })} /></div>
+        <HowTo id="alerts" steps={['Pick a number of students', 'Choose how often and where', 'Click “Save”']} />
+        <CourseBar courseId={courseId} onSelect={(id) => navigate('alerts', { course: id })} allowed={allowed} />
         {allowed ? <AlertsView key={courseId} courseId={courseId} previewId={params.preview} /> : <AccessDenied courseId={courseId} onBack={() => navigate('alerts', { course: mine[0].id })} />}
       </div>
     </AppShell>
@@ -35,18 +36,18 @@ function AlertsView({ courseId, previewId }) {
   const alert = s.alerts.find((a) => a.lecturerId === user.id && a.courseId === courseId);
   const sub = s.subscriptions.find((x) => x.lecturerId === user.id && x.courseId === courseId);
   const notes = s.notifications.filter((n) => n.lecturerId === user.id && n.courseId === courseId).sort((a, b) => b.createdAt - a.createdAt);
-  const preview = notes.find((n) => n.id === previewId) || notes.find((n) => n.channel === 'email');
+  const preview = notes.find((n) => n.id === previewId) || notes[0];
   const noResults = s.demo.noRiskResults;
 
   const [threshold, setThreshold] = useState(alert ? String(alert.threshold) : '5');
   const [frequency, setFrequency] = useState(alert?.frequency || 'daily');
   const [email, setEmail] = useState(alert?.email ?? true);
   const n = Number(threshold);
-  const err = threshold === '' || !Number.isInteger(n) ? 'Enter a whole number of students.'
-    : n < 0 ? 'The threshold cannot be negative.'
-      : n >= course.enrolled ? `The threshold must be below the class size (${course.enrolled}).` : null;
+  const err = threshold === '' || !Number.isInteger(n) ? 'Enter a whole number.'
+    : n < 0 ? 'Cannot be negative.'
+      : n >= course.enrolled ? `Must be below the class size (${course.enrolled}).` : null;
   const dirty = !alert || alert.threshold !== n || alert.frequency !== frequency || alert.email !== email;
-  const wouldTrigger = !err && k.atRisk > n;
+  const above = !err && k.atRisk > n;
 
   const saveAlert = () => {
     store.update((st) => {
@@ -55,12 +56,12 @@ function AlertsView({ courseId, previewId }) {
       else st.alerts.push(new DataAlert({ id: nextId('al'), lecturerId: user.id, courseId, threshold: n, frequency, email }));
     });
     store.log(alert ? 'Data alert updated' : 'Data alert created', `${courseId} at-risk count`, `Threshold above ${n}, ${frequency}, email ${email ? 'on' : 'off'}`);
-    store.toast('success', alert ? 'Alert updated' : 'Alert created', `You will be notified when more than ${n} students in ${courseId} meet the agreed criteria after a refresh.`);
+    store.toast('success', alert ? 'Alert saved' : 'Alert created', `You'll be notified when more than ${n} students in ${courseId} may need support.`);
   };
   const removeAlert = () => {
     store.update((st) => { st.alerts = st.alerts.filter((a) => a !== alert); });
     store.log('Data alert deleted', `${courseId} at-risk count`, '');
-    store.toast('info', 'Alert deleted', 'You will no longer receive data alerts for this course.');
+    store.toast('info', 'Alert deleted', `No more alerts for ${courseId}.`);
   };
   const toggleSub = (on) => {
     store.update((st) => {
@@ -69,165 +70,135 @@ function AlertsView({ courseId, previewId }) {
       else st.subscriptions.push(new EmailSubscription({ id: nextId('sub'), lecturerId: user.id, courseId, active: on }));
     });
     store.log(on ? 'Subscription on' : 'Subscription off', `${courseId} at-risk students view`, user.email);
-    store.toast(on ? 'success' : 'info', on ? 'Subscribed' : 'Subscription paused', on ? `The at-risk student view will be emailed to you after the first refresh each day.` : 'No more scheduled emails for this course.');
+    store.toast(on ? 'success' : 'info', on ? 'Daily email on' : 'Daily email off', on ? 'You will get the list after each day’s first update.' : `No more daily emails for ${courseId}.`);
   };
 
   return (
-    <>
-      <div className="grid g-main" style={{ alignItems: 'start' }}>
-        <div className="stack">
-          <Bp layer="presentation" tech="Pinned dashboard card · DAX [At-risk count]" trace="US-07 · AC-26 · FR-26" note="Power BI data alerts can only be set on card, KPI and gauge tiles pinned to a dashboard — so the alert lives on this card." className="card alert-card">
-            <div className="row" style={{ alignItems: 'flex-start' }}>
-              <div style={{ flex: 1 }}>
-                <div className="eyebrow"><Pin size={12} aria-hidden style={{ verticalAlign: -1 }} /> Dashboard tile · {courseId}</div>
-                <h2 className="card-title" style={{ marginTop: 4 }}>Students meeting the agreed risk criteria</h2>
+    <div className="grid g-main" style={{ alignItems: 'start' }}>
+      <div className="stack">
+        {/* Current count */}
+        <Bp layer="presentation" tech="Pinned dashboard card · DAX [At-risk count]" trace="US-07 · AC-26 · FR-26" note="Power BI data alerts can only be set on card, KPI and gauge tiles pinned to a dashboard — so the alert lives on this card." className="card">
+          <div className="card-head">
+            <h2 className="card-title" style={{ flex: 1 }}>Students who may need support now</h2>
+            {alert && <span className="chip tone-primary"><BellRing size={13} aria-hidden /> Alert above {alert.threshold}</span>}
+          </div>
+          {noResults ? (
+            <Empty icon={Info} title="Count not available">The latest update had no risk results, so alerts are paused until the next update.</Empty>
+          ) : (
+            <div className="row" style={{ alignItems: 'center', gap: 28 }}>
+              <div>
+                <div style={{ fontSize: 48, fontWeight: 700, lineHeight: 1, letterSpacing: '-0.03em', color: above ? 'var(--concern-text)' : 'var(--ink)' }}>{k.atRisk}</div>
+                <div className="muted" style={{ marginTop: 6 }}>of {k.students} students</div>
               </div>
-              {alert && <span className="chip tone-primary"><BellRing size={13} aria-hidden /> Alert above {alert.threshold}</span>}
-            </div>
-            {noResults ? (
-              <Empty icon={Info} title="Count unavailable">The latest refresh had no usable predictive results, so no alert can be evaluated. Alerts resume after the next successful refresh with risk scores (AF-06.1).</Empty>
-            ) : (
-              <div className="row" style={{ alignItems: 'flex-end', gap: 24, marginTop: 8 }}>
-                <div>
-                  <div style={{ fontSize: 52, fontWeight: 700, lineHeight: 1, letterSpacing: '-0.03em', color: wouldTrigger ? 'var(--concern-text)' : 'var(--ink)' }}>{k.atRisk}</div>
-                  <div className="small muted">of {k.students} students · data to week {liveWeek(courseId)}</div>
-                </div>
-                <div style={{ flex: 1, minWidth: 200 }}>
-                  <Sparkline values={history.map((h) => h.count)} width={320} height={64} threshold={err ? undefined : n} color="var(--concern)" label={`At-risk count by week: ${history.map((h) => `week ${h.week} ${h.count}`).join(', ')}. Alert threshold ${n}.`} />
-                  <div className="row tiny muted" style={{ justifyContent: 'space-between' }}>
-                    <span>Wk {history[0]?.week}</span>
-                    <span>Dashed line = your alert threshold</span>
-                    <span>Wk {history[history.length - 1]?.week}</span>
-                  </div>
+              <div style={{ flex: 1, minWidth: 220 }}>
+                <Sparkline values={history.map((h) => h.count)} width={340} height={64} threshold={err ? undefined : n} color="var(--concern)" label={`Count by week: ${history.map((h) => `week ${h.week} ${h.count}`).join(', ')}. Your alert level ${n}.`} />
+                <div className="row small muted" style={{ justifyContent: 'space-between' }}>
+                  <span>Week {history[0]?.week}</span>
+                  <span>- - - your alert level</span>
+                  <span>Week {history[history.length - 1]?.week}</span>
                 </div>
               </div>
-            )}
-            <div className="row" style={{ marginTop: 12 }}>
-              <button className="btn sm" onClick={() => navigate('overview', { course: courseId, filter: 'atrisk' })}>Review these students <ArrowRight size={14} aria-hidden /></button>
             </div>
-          </Bp>
+          )}
+          <button className="btn sm" style={{ marginTop: 16 }} onClick={() => navigate('overview', { course: courseId, filter: 'atrisk' })}>See these students <ArrowRight size={14} aria-hidden /></button>
+        </Bp>
 
-          <Bp layer="presentation" tech="Power BI data alert (Manage alerts pane)" trace="AC-26 · AC-27 · FR-26 · FR-27 · TC-07-01 · TC-07-02" className="card">
-            <div className="card-head">
-              <BellRing size={18} aria-hidden />
-              <div style={{ flex: 1 }}>
-                <h2 className="card-title">{alert ? 'Edit your data alert' : 'Set a data alert'}</h2>
-                <p className="card-sub">Get notified when the count on this tile goes <strong>above</strong> your threshold after a dataset refresh.</p>
+        {/* Alert settings */}
+        <Bp layer="presentation" tech="Power BI data alert (Manage alerts pane)" trace="AC-26 · AC-27 · FR-26 · FR-27 · TC-07-01 · TC-07-02 · C-07" note="The personal threshold never changes the agreed risk criteria, which only administrators control." className="card">
+          <div className="card-head">
+            <div style={{ flex: 1 }}>
+              <h2 className="card-title">My alert</h2>
+              <p className="card-sub">Only affects you. The agreed review threshold stays the same for everyone.</p>
+            </div>
+          </div>
+          <div className="grid g-3" style={{ alignItems: 'start', gap: 16 }}>
+            <label className="field">
+              Alert me when more than
+              <div className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
+                <input className="input" style={{ width: 90 }} type="number" min="0" max={course.enrolled - 1} inputMode="numeric" value={threshold} onChange={(e) => setThreshold(e.target.value)} aria-invalid={!!err} aria-describedby="thr-help" />
+                <span style={{ fontWeight: 400 }}>students</span>
               </div>
+              <span id="thr-help" className="small" style={{ color: err ? 'var(--concern-text)' : 'var(--muted)', fontWeight: 400 }}>{err || (above ? `Right now ${k.atRisk}, so you would get an alert` : `Right now ${k.atRisk}, so no alert yet`)}</span>
+            </label>
+            <label className="field">
+              How often, at most
+              <select className="select" value={frequency} onChange={(e) => setFrequency(e.target.value)}>
+                <option value="hourly">Once an hour</option>
+                <option value="daily">Once a day</option>
+              </select>
+            </label>
+            <div className="field">
+              Where
+              <span className="small" style={{ fontWeight: 400 }}>Bell in SAGE (always)</span>
+              <Switch checked={email} onChange={setEmail} label={<span className="small" style={{ fontWeight: 400 }}>Also by email</span>} />
             </div>
-            <div className="grid g-3" style={{ alignItems: 'start' }}>
-              <label className="field">
-                Notify me when the count is above
-                <input className="input" type="number" min="0" max={course.enrolled - 1} inputMode="numeric" value={threshold} onChange={(e) => setThreshold(e.target.value)} aria-invalid={!!err} aria-describedby="thr-help" />
-                <span id="thr-help" className="tiny" style={{ color: err ? 'var(--concern-text)' : 'var(--muted)', fontWeight: 500 }}>{err || `Currently ${k.atRisk} — ${wouldTrigger ? 'this would alert at the next change' : 'no alert at the current level'}`}</span>
-              </label>
-              <fieldset className="field" style={{ border: 0, padding: 0, margin: 0 }}>
-                <legend style={{ padding: 0, marginBottom: 6 }}>Maximum frequency</legend>
-                <div className="slicer" role="radiogroup" aria-label="Maximum notification frequency">
-                  {[['hourly', 'At most once an hour'], ['daily', 'At most once a day']].map(([v, l]) => (
-                    <button key={v} role="radio" aria-checked={frequency === v} aria-pressed={frequency === v} onClick={() => setFrequency(v)}>{l}</button>
-                  ))}
-                </div>
-              </fieldset>
-              <div className="field">
-                Delivery
-                <div className="small" style={{ fontWeight: 500 }}><Bell size={13} aria-hidden style={{ verticalAlign: -2 }} /> Power BI Notification centre (always)</div>
-                <Switch checked={email} onChange={setEmail} label={<span className="small" style={{ overflowWrap: "anywhere" }}>Also email me at {user.email}</span>} />
-              </div>
-            </div>
-            <div className="human-note" style={{ marginTop: 14 }}>
-              <ShieldCheck size={18} aria-hidden style={{ flex: 'none' }} />
-              <span>This is <strong>your personal</strong> alert. It does not change the agreed risk criteria (review ≥ {s.criteria.reviewThreshold.toFixed(2)}), which only administrators control — other lecturers and the at-risk list are unaffected (C-07).</span>
-            </div>
-            <div className="row" style={{ justifyContent: 'flex-end', marginTop: 14 }}>
-              {alert && <button className="btn danger" onClick={removeAlert}><Trash2 size={15} aria-hidden /> Delete alert</button>}
-              <button className="btn primary" disabled={!!err || !dirty} onClick={saveAlert}><Save size={15} aria-hidden /> {alert ? 'Save changes' : 'Create alert'}</button>
-            </div>
-            {alert?.lastTriggeredAt && <p className="tiny muted" style={{ marginBottom: 0 }}>Last triggered {fmtAgo(alert.lastTriggeredAt)}. Alerts only fire when the count changes, so an unchanged count never repeats a notification.</p>}
-          </Bp>
+          </div>
+          <div className="row" style={{ justifyContent: 'flex-end', marginTop: 18 }}>
+            {alert && <button className="btn ghost" onClick={removeAlert} style={{ color: 'var(--concern-text)' }}><Trash2 size={15} aria-hidden /> Delete</button>}
+            <button className="btn primary" disabled={!!err || !dirty} onClick={saveAlert}><Save size={15} aria-hidden /> {alert ? 'Save' : 'Create alert'}</button>
+          </div>
+        </Bp>
 
-          <Bp layer="presentation" tech="Power BI email subscription (after data refresh)" trace="AC-28 · AC-29 · FR-28 · FR-29 · TC-07-03" className="card">
-            <div className="card-head">
-              <Mail size={18} aria-hidden />
-              <div style={{ flex: 1 }}>
-                <h2 className="card-title">Email subscription · at-risk student view</h2>
-                <p className="card-sub">A snapshot of the students meeting the agreed criteria in {courseId}, sent after the first successful refresh of the day.</p>
-              </div>
-              <Switch checked={!!sub?.active} onChange={toggleSub} label={<span className="sr-only">Subscribe to the {courseId} at-risk student view</span>} />
+        {/* Subscription */}
+        <Bp layer="presentation" tech="Power BI email subscription (after data refresh)" trace="AC-28 · AC-29 · FR-28 · FR-29 · TC-07-03" className="card">
+          <div className="row" style={{ flexWrap: 'nowrap', gap: 14 }}>
+            <Mail size={20} aria-hidden className="muted" style={{ flex: 'none' }} />
+            <div style={{ flex: 1 }}>
+              <h2 className="card-title">Daily email</h2>
+              <p className="card-sub">The list of students who may need support, sent to {user.email} after each day’s first update.</p>
             </div>
-            <dl className="small" style={{ display: 'grid', gridTemplateColumns: '120px 1fr', rowGap: 6, margin: 0 }}>
-              <dt className="muted">Recipient</dt><dd style={{ margin: 0 }}>{user.email} <span className="muted">(only you — row-level security applies to the snapshot)</span></dd>
-              <dt className="muted">Schedule</dt><dd style={{ margin: 0 }}><CalendarClock size={13} aria-hidden style={{ verticalAlign: -2 }} /> After data refresh · at most once per day</dd>
-              <dt className="muted">Status</dt><dd style={{ margin: 0 }}>{sub?.active ? <span className="chip tone-good">Active</span> : <span className="chip tone-na">Off</span>} {sub?.lastSentDay && <span className="muted">· last sent {sub.lastSentDay}</span>}</dd>
-            </dl>
-          </Bp>
-        </div>
-
-        <div className="stack">
-          <Bp layer="presentation" tech="Subscription email rendered by Power BI" trace="AC-28 · FR-28" className="card">
-            <div className="card-head"><Inbox size={18} aria-hidden /><div><h2 className="card-title">Email preview</h2><p className="card-sub">{preview ? `Delivered ${fmtDateTime(preview.createdAt)}` : 'What the next delivery will look like'}</p></div></div>
-            <EmailPreview courseId={courseId} note={preview} user={user} />
-          </Bp>
-          <Bp layer="presentation" tech="Power BI Notification centre" trace="AC-27 · AC-29" className="card flush">
-            <div className="row" style={{ padding: '14px 18px' }}><Bell size={18} aria-hidden /><h2 className="card-title">History for {courseId}</h2></div>
-            {notes.length === 0 ? (
-              <Empty icon={Bell} title="Nothing yet">Alerts and subscription deliveries appear here after a dataset refresh. (Demo: switch to the administrator, publish week 6 on the Data pipeline page, then come back.)</Empty>
-            ) : (
-              <div style={{ display: 'grid', gap: 8, padding: '0 14px 14px' }}>
-                {notes.map((x) => (
-                  <button key={x.id} className="sample" onClick={() => navigate('alerts', { course: courseId, preview: x.id })} aria-pressed={preview?.id === x.id} style={preview?.id === x.id ? { borderColor: 'var(--ink)' } : null}>
-                    <div className={`notif-ico ${x.channel === 'alert' ? 'tone-concern' : 'tone-primary'}`}>{x.channel === 'alert' ? <BellRing size={16} aria-hidden /> : <Mail size={16} aria-hidden />}</div>
-                    <div style={{ minWidth: 0, flex: 1 }}>
-                      <div style={{ fontWeight: 600, fontSize: 12.5 }}>{x.title}</div>
-                      <div className="tiny muted">{fmtAgo(x.createdAt)} · {x.channel === 'alert' ? 'Data alert' : 'Email subscription'}</div>
-                    </div>
-                  </button>
-                ))}
-              </div>
-            )}
-          </Bp>
-        </div>
+            <Switch checked={!!sub?.active} onChange={toggleSub} label={<span className="sr-only">Daily email for {courseId}</span>} />
+          </div>
+        </Bp>
       </div>
-    </>
+
+      {/* History + preview */}
+      <Bp layer="presentation" tech="Power BI Notification centre + email rendering" trace="AC-27 · AC-28 · AC-29" className="card" style={{ position: 'sticky', top: 90 }}>
+        <div className="card-head"><Bell size={18} aria-hidden /><h2 className="card-title">Recent</h2></div>
+        {notes.length === 0 ? (
+          <Empty icon={Bell} title="Nothing yet">Alerts and emails appear here after the data is updated.</Empty>
+        ) : (
+          <>
+            <div style={{ marginBottom: 14 }}>
+              {notes.slice(0, 4).map((x) => (
+                <button key={x.id} className="list-row" onClick={() => navigate('alerts', { course: courseId, preview: x.id })} aria-pressed={preview?.id === x.id} style={preview?.id === x.id ? { background: 'var(--surface-2)' } : null}>
+                  {x.channel === 'alert' ? <BellRing size={16} aria-hidden style={{ color: 'var(--concern-text)', flex: 'none' }} /> : <Mail size={16} aria-hidden className="muted" style={{ flex: 'none' }} />}
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div style={{ fontWeight: 600, fontSize: 13.5 }}>{x.channel === 'alert' ? `Count rose to ${x.payload?.count}` : 'Daily email'}</div>
+                    <div className="small muted">{fmtAgo(x.createdAt)}</div>
+                  </div>
+                </button>
+              ))}
+            </div>
+            {preview && <EmailPreview courseId={courseId} note={preview} user={user} />}
+          </>
+        )}
+      </Bp>
+    </div>
   );
 }
 
 function EmailPreview({ courseId, note, user }) {
   const course = COURSES.find((c) => c.id === courseId);
-  const isAlert = note?.channel === 'alert';
-  const list = note?.payload?.students || atRiskStudents(courseId).map((s) => ({ id: s.id, name: s.name, score: s.score }));
+  const isAlert = note.channel === 'alert';
+  const list = note.payload?.students || atRiskStudents(courseId).map((s) => ({ id: s.id, name: s.name, score: s.score }));
   return (
     <div className="email">
       <div className="email-head">
-        <div className="tiny muted">From: Power BI &lt;no-reply@powerbi.example&gt;</div>
-        <div className="tiny muted">To: {user.email}</div>
-        <div style={{ fontWeight: 700, marginTop: 4 }}>{note?.title || `Subscription: At-risk students — ${course.id}`}</div>
+        <div style={{ fontWeight: 650 }}>{isAlert ? `${course.id}: ${note.payload?.count} students may need support` : `${course.id}: daily student list`}</div>
+        <div className="small muted">To {user.email} · {fmtDateTime(note.createdAt)}</div>
       </div>
       <div className="email-body">
         {isAlert ? (
-          <>
-            <p style={{ marginTop: 0 }}>{note.body}</p>
-            <div className="row" style={{ gap: 10 }}>
-              <div className="card" style={{ padding: 12, flex: 1 }}><div className="tiny muted">Before</div><strong style={{ fontSize: 22 }}>{note.payload?.prev}</strong></div>
-              <div className="card" style={{ padding: 12, flex: 1, borderColor: 'var(--concern)' }}><div className="tiny muted">Now</div><strong style={{ fontSize: 22, color: 'var(--concern-text)' }}>{note.payload?.count}</strong></div>
-              <div className="card" style={{ padding: 12, flex: 1 }}><div className="tiny muted">Your threshold</div><strong style={{ fontSize: 22 }}>{note.payload?.threshold}</strong></div>
-            </div>
-          </>
+          <p style={{ margin: 0 }}>The count went from <strong>{note.payload?.prev}</strong> to <strong style={{ color: 'var(--concern-text)' }}>{note.payload?.count}</strong>, above your alert level of {note.payload?.threshold}.</p>
         ) : (
           <>
-            <p style={{ marginTop: 0 }}>Hi {user.name.replace(/^Dr\.\s*/, '').split(' ')[0]}, here is today’s snapshot of <strong>{course.id} {course.name}</strong> after the scheduled refresh.</p>
-            <div className="small" style={{ fontWeight: 700, marginBottom: 6 }}>{list.length} students meet the agreed risk criteria</div>
-            <table className="data" style={{ fontSize: 12 }}>
-              <thead><tr><th>Student</th><th className="num">Score</th></tr></thead>
-              <tbody>
-                {list.slice(0, 6).map((r) => <tr key={r.id}><td>{r.name} <span className="muted mono">{r.id}</span></td><td className="num mono">{r.score?.toFixed(2)}</td></tr>)}
-                {list.length > 6 && <tr><td colSpan={2} className="muted small">+ {list.length - 6} more in the report</td></tr>}
-              </tbody>
-            </table>
+            <p style={{ marginTop: 0 }}>{list.length} students may need support in {course.name}.</p>
+            {list.slice(0, 4).map((r) => <div key={r.id} className="row small" style={{ justifyContent: 'space-between', padding: '4px 0' }}><span>{r.name}</span><strong>{fmtRisk(r.score)}</strong></div>)}
+            {list.length > 4 && <div className="small muted">+ {list.length - 4} more</div>}
           </>
         )}
-        <button className="btn primary sm" style={{ marginTop: 12 }} onClick={() => navigate('overview', { course: courseId, filter: 'atrisk' })}>Go to report</button>
-        <p className="tiny muted" style={{ marginBottom: 0 }}>Results support your professional review and do not represent academic decisions. Sent by SAGE · university email only.</p>
+        <button className="btn primary sm" style={{ marginTop: 12 }} onClick={() => navigate('overview', { course: courseId, filter: 'atrisk' })}>Open in SAGE</button>
       </div>
     </div>
   );

@@ -184,8 +184,8 @@ export function sampleRiskScores(courseId = 'ISYS2101') {
 }
 
 export const SAMPLE_FILES = [
-  { name: 'ISYS2101_lms_activity_wk6.csv', datasetType: 'lms_activity', courseId: 'ISYS2101', build: sampleLmsWithErrors, hint: 'Raw LMS export — contains data issues', sizeKb: 9.8 },
-  { name: 'ISYS2101_lms_activity_wk6_v2.csv', datasetType: 'lms_activity', courseId: 'ISYS2101', build: sampleLmsClean, hint: 'Corrected LMS export', sizeKb: 9.6 },
-  { name: 'ISYS2101_risk_scores_wk6.csv', datasetType: 'risk_scores', courseId: 'ISYS2101', build: () => sampleRiskScores('ISYS2101'), hint: 'Output of the external Python model', sizeKb: 2.1 },
-  { name: 'Week6_teaching_summary.pdf', datasetType: 'lms_activity', courseId: 'ISYS2101', build: () => [], hint: 'Unsupported format (for AF-01.1)', sizeKb: 184 },
+  { name: 'ISYS2101_lms_activity_wk6.csv', datasetType: 'lms_activity', courseId: 'ISYS2101', build: sampleLmsWithErrors, hint: 'Has errors to find', sizeKb: 9.8 },
+  { name: 'ISYS2101_lms_activity_wk6_v2.csv', datasetType: 'lms_activity', courseId: 'ISYS2101', build: sampleLmsClean, hint: 'Fixed version', sizeKb: 9.6 },
+  { name: 'ISYS2101_risk_scores_wk6.csv', datasetType: 'risk_scores', courseId: 'ISYS2101', build: () => sampleRiskScores('ISYS2101'), hint: 'Risk scores from the model', sizeKb: 2.1 },
+  { name: 'Week6_teaching_summary.pdf', datasetType: 'lms_activity', courseId: 'ISYS2101', build: () => [], hint: 'Wrong file type', sizeKb: 184 },
 ];
