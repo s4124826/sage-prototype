@@ -1,0 +1,115 @@
+/* SAGE design tokens. Exported to a Power BI theme JSON in /public/sage-powerbi-theme.json */
+:root {
+  --font-ui: 'Segoe UI', 'Inter', system-ui, -apple-system, sans-serif;
+  --font-display: 'Fraunces', Georgia, 'Times New Roman', serif;
+
+  --bg: #f5f1e8;
+  --bg-grain: #efe9dc;
+  --surface: #ffffff;
+  --surface-2: #faf8f3;
+  --surface-3: #f2eee5;
+  --line: #e4ddcf;
+  --line-strong: #cfc6b4;
+  --ink: #12262d;
+  --ink-2: #33474e;
+  --muted: #56676d;
+  --rail: #0f2a33;
+  --rail-2: #16363f;
+  --rail-ink: #e8efee;
+  --rail-muted: #9fb5b6;
+
+  --primary: #0e5e6f;
+  --primary-strong: #0a4654;
+  --primary-soft: #e1eeef;
+  --gold: #f2c46d;
+  --gold-ink: #6b4a00;
+
+  /* Status (Okabe-Ito based; text variants darkened for 4.5:1 on white) */
+  --ok: #0072b2;
+  --ok-text: #005a8c;
+  --ok-soft: #e3f0f8;
+  --watch: #e69f00;
+  --watch-text: #8a5a00;
+  --watch-soft: #fdf2d9;
+  --concern: #d55e00;
+  --concern-text: #a5470a;
+  --concern-soft: #fbe7da;
+  --na: #6b7280;
+  --na-text: #4b5563;
+  --na-soft: #eceef1;
+  --good: #009e73;
+  --good-text: #00745a;
+  --good-soft: #def3ec;
+
+  /* Blueprint layer colours */
+  --l-ingestion: #7c3aed;
+  --l-processing: #0072b2;
+  --l-data: #009e73;
+  --l-presentation: #c2185b;
+  --l-iam: #b26b00;
+  --l-external: #6b7280;
+
+  --radius: 14px;
+  --radius-sm: 9px;
+  --shadow-1: 0 1px 2px rgba(18, 38, 45, 0.06), 0 1px 1px rgba(18, 38, 45, 0.04);
+  --shadow-2: 0 10px 30px -12px rgba(18, 38, 45, 0.25);
+  --focus: 0 0 0 3px #ffffff, 0 0 0 5px #0e5e6f;
+  --hatch: repeating-linear-gradient(135deg, rgba(107, 114, 128, 0.18) 0 6px, transparent 6px 12px);
+}
+
+:root[data-theme='dark'] {
+  --bg: #0d1a1f;
+  --bg-grain: #10212a;
+  --surface: #13262d;
+  --surface-2: #172d35;
+  --surface-3: #1c3540;
+  --line: #24414b;
+  --line-strong: #33555f;
+  --ink: #edf3f2;
+  --ink-2: #c9d6d6;
+  --muted: #9db1b3;
+  --rail: #08161b;
+  --rail-2: #0f2229;
+  --primary: #4fb3c4;
+  --primary-strong: #7fcbd8;
+  --primary-soft: #173c45;
+  --ok-text: #6cb8e6;
+  --ok-soft: #12324a;
+  --watch-text: #f0c060;
+  --watch-soft: #3a2e10;
+  --concern-text: #ff9b5e;
+  --concern-soft: #40220f;
+  --na-text: #b8c0cb;
+  --na-soft: #262f38;
+  --good-text: #4fd1a8;
+  --good-soft: #0f3529;
+  --gold-ink: #f2c46d;
+  --focus: 0 0 0 3px #0d1a1f, 0 0 0 5px #7fcbd8;
+  --shadow-2: 0 10px 30px -12px rgba(0, 0, 0, 0.6);
+}
+
+:root[data-theme='contrast'] {
+  --bg: #ffffff;
+  --bg-grain: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #ffffff;
+  --surface-3: #f0f0f0;
+  --line: #000000;
+  --line-strong: #000000;
+  --ink: #000000;
+  --ink-2: #000000;
+  --muted: #1f1f1f;
+  --rail: #000000;
+  --rail-2: #1a1a1a;
+  --rail-ink: #ffffff;
+  --rail-muted: #ffffff;
+  --primary: #00406b;
+  --primary-strong: #00203a;
+  --primary-soft: #e6f0ff;
+  --ok-text: #003d66;
+  --watch-text: #5c3b00;
+  --concern-text: #7a2e00;
+  --na-text: #1f1f1f;
+  --good-text: #004d3a;
+  --focus: 0 0 0 3px #ffffff, 0 0 0 6px #000000;
+}

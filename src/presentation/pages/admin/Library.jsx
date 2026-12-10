@@ -1,0 +1,241 @@
+import { useRef, useState } from 'react';
+import { UploadCloud, Download, FileText, ArrowRight, RotateCcw, FolderOpen, Info } from 'lucide-react';
+import { AppShell } from '../../shell/AppShell.jsx';
+import { Bp, Banner, FileStatusChip, useStore, fmtAgo } from '../../components/ui.jsx';
+import { DATASET_TYPES, typeByKey, templateCsv, ACCEPTED_EXTENSIONS } from '../../../ingestion/datasetTypes.js';
+import { uploadFile, parseCsv, extensionOf } from '../../../ingestion/uploadService.js';
+import { COURSES, SAMPLE_FILES, CURRENT_WEEK } from '../../../data/seed.js';
+import { FileStatus } from '../../../data/models.js';
+import { navigate } from '../../router.js';
+
+export function FileIcon({ name }) {
+  const ext = extensionOf(name).slice(1);
+  const cls = ['csv', 'xlsx', 'pdf'].includes(ext) ? ext : 'other';
+  return <span className={`file-ico ${cls}`} aria-hidden>{(ext || 'FILE').toUpperCase().slice(0, 4)}</span>;
+}
+
+function download(name, text) {
+  const blob = new Blob([text], { type: 'text/csv' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+export function Library() {
+  const s = useStore();
+  const user = s.session.user;
+  const [courseId, setCourseId] = useState('ISYS2101');
+  const [type, setType] = useState('lms_activity');
+  const [over, setOver] = useState(false);
+  const [progress, setProgress] = useState(null);
+  const [result, setResult] = useState(null); // { ok, file } | { error }
+  const [lastAttempt, setLastAttempt] = useState(null);
+  const [week, setWeek] = useState(CURRENT_WEEK);
+  const inputRef = useRef(null);
+
+  async function doUpload(payload, meta = {}) {
+    const cid = meta.courseId || courseId;
+    const t = meta.datasetType || type;
+    setLastAttempt({ payload, meta });
+    setResult(null);
+    setProgress(0);
+    try {
+      const f = await uploadFile({ file: payload, courseId: cid, datasetType: t, user, onProgress: setProgress });
+      setResult({ ok: true, file: f });
+    } catch (e) {
+      setResult({ error: e });
+    } finally {
+      setProgress(null);
+    }
+  }
+
+  async function onFiles(fileList) {
+    const file = fileList?.[0];
+    if (!file) return;
+    const ext = extensionOf(file.name);
+    let rows = [], headers = null, simulatedContent = false;
+    if (ext === '.csv') {
+      const parsed = parseCsv(await file.text());
+      rows = parsed.rows;
+      headers = parsed.headers;
+    } else if (ext === '.xlsx') {
+      headers = typeByKey[type].columns;
+      simulatedContent = true;
+    }
+    doUpload({ name: file.name, sizeKb: +(file.size / 1024).toFixed(1), rows, headers, simulatedContent });
+  }
+
+  function useSample(sample) {
+    setCourseId(sample.courseId);
+    setType(sample.datasetType);
+    const rows = sample.build();
+    doUpload({ name: sample.name, sizeKb: sample.sizeKb, rows, headers: rows[0] ? Object.keys(rows[0]) : null }, { courseId: sample.courseId, datasetType: sample.datasetType });
+  }
+
+  const files = s.files.filter((f) => f.week === week).sort((a, b) => b.uploadedAt - a.uploadedAt);
+  const t = typeByKey[type];
+
+  return (
+    <AppShell title="Upload student data" crumbs="Data library · UC-01">
+      <div className="stack">
+        {user.canUpload === false && (
+          <Banner kind="warn" title={`Signed in as ${user.name} — no upload permission`}>
+            This account can view the library but SharePoint will reject uploads (AF-01.2). Use Demo scenarios to switch back to an authorised administrator.
+          </Banner>
+        )}
+        <div className="grid g-main">
+          <Bp layer="ingestion" tech="SharePoint document library upload" trace="US-01 · AC-01–AC-04 · FR-01–FR-04" className="card">
+            <div className="card-head">
+              <div>
+                <h2 className="card-title">New upload · week {CURRENT_WEEK}</h2>
+                <p className="card-sub">Choose the course and dataset type, then drop the exported file. Files are stored as <strong>Pending validation</strong>.</p>
+              </div>
+            </div>
+
+            <div className="eyebrow" style={{ marginBottom: 6 }}>1 · Course</div>
+            <div className="slicer" role="group" aria-label="Course" style={{ marginBottom: 14 }}>
+              {COURSES.map((c) => (
+                <button key={c.id} aria-pressed={courseId === c.id} onClick={() => setCourseId(c.id)}>{c.id}</button>
+              ))}
+            </div>
+
+            <div className="eyebrow" style={{ marginBottom: 6 }}>2 · Dataset type</div>
+            <div className="grid g-3" style={{ gap: 8, marginBottom: 14 }}>
+              {DATASET_TYPES.map((d) => {
+                const latest = s.files.filter((f) => f.courseId === courseId && f.week === CURRENT_WEEK && f.datasetType === d.key).sort((a, b) => b.uploadedAt - a.uploadedAt)[0];
+                return (
+                  <button key={d.key} className="type-tile" aria-pressed={type === d.key} onClick={() => setType(d.key)}>
+                    <span className="t-name">{d.label}</span>
+                    {latest ? <FileStatusChip status={latest.status} /> : <span className="chip tone-na">Not uploaded</span>}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="eyebrow" style={{ marginBottom: 6 }}>3 · File</div>
+            <div
+              className={`dropzone ${over ? 'over' : ''}`}
+              role="button"
+              tabIndex={0}
+              aria-label={`Upload ${t.label} file for ${courseId}. Accepted formats CSV or XLSX.`}
+              onClick={() => inputRef.current?.click()}
+              onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), inputRef.current?.click())}
+              onDragOver={(e) => { e.preventDefault(); setOver(true); }}
+              onDragLeave={() => setOver(false)}
+              onDrop={(e) => { e.preventDefault(); setOver(false); onFiles(e.dataTransfer.files); }}
+            >
+              <UploadCloud size={30} aria-hidden style={{ color: 'var(--primary)' }} />
+              <div style={{ fontWeight: 700, marginTop: 6 }}>Drop the {t.label} file here, or browse</div>
+              <div className="small muted">Accepted: {ACCEPTED_EXTENSIONS.join(', ')} following the agreed template · uploading to <strong>{courseId}</strong></div>
+              <input ref={inputRef} type="file" hidden onChange={(e) => { onFiles(e.target.files); e.target.value = ''; }} />
+            </div>
+
+            {progress != null && (
+              <div style={{ marginTop: 14 }} aria-live="polite">
+                <div className="row small" style={{ marginBottom: 6 }}><span>Uploading to SharePoint…</span><span className="spacer" /><span>{progress}%</span></div>
+                <div className="progress"><span style={{ width: `${progress}%` }} /></div>
+              </div>
+            )}
+
+            {result?.ok && (
+              <div style={{ marginTop: 14 }}>
+                <Banner kind="success" title={`Uploaded: ${result.file.filename}`}
+                  action={<button className="btn primary sm" onClick={() => navigate('validation', { file: result.file.id })}>Validate now <ArrowRight size={14} aria-hidden /></button>}>
+                  Stored in the {result.file.courseId} library as version {result.file.version} with status <strong>Pending validation</strong>. It cannot be consolidated until it passes validation.
+                </Banner>
+              </div>
+            )}
+            {result?.error && (
+              <div style={{ marginTop: 14 }}>
+                <Banner kind="error" title={{ access: 'Upload rejected — access denied', format: 'Unsupported file format', transfer: 'Upload failed' }[result.error.code] || 'Upload failed'}
+                  action={result.error.code === 'transfer' && <button className="btn sm" onClick={() => doUpload(lastAttempt.payload, lastAttempt.meta)}><RotateCcw size={14} aria-hidden /> Retry upload</button>}>
+                  <div>{result.error.problem}</div>
+                  <div style={{ marginTop: 4 }}><strong style={{ display: 'inline' }}>What to do: </strong>{result.error.action}</div>
+                </Banner>
+              </div>
+            )}
+
+            <hr className="divider" />
+            <div className="eyebrow" style={{ marginBottom: 8 }}>Sample exports for the demo</div>
+            <div className="grid g-2" style={{ gap: 8 }}>
+              {SAMPLE_FILES.map((f) => (
+                <button key={f.name} className="sample" onClick={() => useSample(f)} disabled={progress != null}>
+                  <FileIcon name={f.name} />
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontWeight: 600, fontSize: 12.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.name}</div>
+                    <div className="tiny muted">{f.hint}</div>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </Bp>
+
+          <div className="stack">
+            <Bp layer="ingestion" tech="Agreed column templates (C-03)" trace="AC-02 · FR-02" className="card">
+              <div className="card-head">
+                <FileText size={18} aria-hidden />
+                <div>
+                  <h2 className="card-title">{t.label} template</h2>
+                  <p className="card-sub">Columns SAGE expects, in this order.</p>
+                </div>
+              </div>
+              <div className="row" style={{ gap: 6, marginBottom: 12 }}>
+                {t.columns.map((c) => <span key={c} className="chip tone-primary mono" style={{ fontWeight: 500 }}>{c}</span>)}
+              </div>
+              <button className="btn sm" onClick={() => download(`${t.key}_template.csv`, templateCsv(t.key))}><Download size={14} aria-hidden /> Download CSV template</button>
+              {t.external && (
+                <p className="small muted" style={{ marginBottom: 0 }}>
+                  <Info size={13} aria-hidden style={{ verticalAlign: -2 }} /> Produced outside SAGE by the Python (scikit-learn) scoring script on a university-managed device, then uploaded here and validated like any other file.
+                </p>
+              )}
+            </Bp>
+            <Bp layer="iam" tech="SharePoint library permissions" trace="C-07 · NFR-06" className="card">
+              <h2 className="card-title">Who can upload</h2>
+              <p className="small muted" style={{ margin: '4px 0 0' }}>
+                Only authorised IT / Data Administrators. One administrator uploads per course at a time (C-05). Every upload, status change and refresh is written to the audit log (C-06).
+              </p>
+            </Bp>
+          </div>
+        </div>
+
+        <Bp layer="ingestion" tech="SharePoint library view + Status column" trace="FR-03 · AC-08" className="card flush">
+          <div className="row" style={{ padding: '14px 18px' }}>
+            <FolderOpen size={18} aria-hidden />
+            <h2 className="card-title">SAGE data library</h2>
+            <span className="spacer" />
+            <div className="slicer" role="group" aria-label="Teaching week">
+              {[CURRENT_WEEK, CURRENT_WEEK - 1].map((w) => <button key={w} aria-pressed={week === w} onClick={() => setWeek(w)}>Week {w}</button>)}
+            </div>
+          </div>
+          <div className="table-wrap">
+            <table className="data">
+              <thead>
+                <tr><th>File</th><th>Course</th><th>Dataset</th><th className="num">Ver.</th><th className="num">Rows</th><th>Uploaded</th><th>Status</th><th><span className="sr-only">Action</span></th></tr>
+              </thead>
+              <tbody>
+                {files.map((f) => (
+                  <tr key={f.id}>
+                    <td><div className="row" style={{ gap: 8, flexWrap: 'nowrap' }}><FileIcon name={f.filename} /><span style={{ fontWeight: 600 }}>{f.filename}</span></div></td>
+                    <td>{f.courseId}</td>
+                    <td>{typeByKey[f.datasetType].short}</td>
+                    <td className="num">{f.version}</td>
+                    <td className="num">{f.rowCount}</td>
+                    <td><span className="small">{fmtAgo(f.uploadedAt)}</span><div className="tiny muted">{f.uploadedBy}</div></td>
+                    <td><FileStatusChip status={f.status} /></td>
+                    <td>
+                      <button className="btn sm" onClick={() => navigate('validation', { file: f.id })}>
+                        {f.status === FileStatus.PENDING ? 'Validate' : 'Report'}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Bp>
+      </div>
+    </AppShell>
+  );
+}

@@ -1,0 +1,22 @@
+{
+  "name": "sage-prototype",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "SAGE (Student Analytics and Guidance Environment) high-fidelity prototype - ISYS3416 A2 Group 03 Team 01",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "lucide-react": "0.441.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "recharts": "^2.15.4"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "4.3.3",
+    "vite": "5.4.10"
+  }
+}
