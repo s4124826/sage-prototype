@@ -10,6 +10,10 @@ import { FileStatus } from '../../../data/models.js';
 import { CURRENT_WEEK } from '../../../data/seed.js';
 import { navigate, useRoute } from '../../router.js';
 import { store } from '../../../data/dataStore.js';
+import { StatTile, StatRow, ChartCard } from '../../charts/kit.jsx';
+import { useColors } from '../../charts/charts.jsx';
+import { IssuesByType, IssuesByWeek, FirstTryLine, fileCounts, qualityHistory } from './adminCharts.jsx';
+import { Clock3, FileWarning, Bug, BadgeCheck } from 'lucide-react';
 
 export function Validation() {
   const s = useStore();
@@ -18,9 +22,26 @@ export function Validation() {
   const recent = s.files.filter((f) => f.week === CURRENT_WEEK && f.status === FileStatus.PASSED && f.rows).sort((a, b) => b.uploadedAt - a.uploadedAt);
   const fileId = params.file || queue[0]?.id || recent[0]?.id;
   const file = s.files.find((f) => f.id === fileId);
+  const c = useColors();
+  const fc = fileCounts(s);
+  const qh = qualityHistory(s);
+  const nowQ = qh[qh.length - 1];
+  const issuesNow = Object.values(nowQ.issues).reduce((a, b) => a + b, 0);
 
   return (
     <AppShell title="Check data" crumbs="Find and fix problems before files are used">
+      <div className="stack">
+      <StatRow bp={['Card visuals · validation results', 'AC-05 · AC-06 · AC-07', 'processing']}>
+        <StatTile icon={Clock3} label="Waiting to be checked" value={fc.pending} unit="files" ring={fc.pending / fc.total} ringColor={c.ok} ringCaption="of files" />
+        <StatTile icon={FileWarning} label="Need fixing" value={fc.fix} unit="files" ring={fc.fix / fc.total} ringColor={c.concern} ringCaption="of files" />
+        <StatTile icon={Bug} label="Problems found this week" value={issuesNow} unit="issues" spark={qh.map((h) => Object.values(h.issues).reduce((a, b) => a + b, 0))} sparkColor={c.concern} />
+        <StatTile icon={BadgeCheck} label="Passed first time" value={nowQ.firstTry == null ? '—' : `${Math.round(nowQ.firstTry * 100)}%`} note="Goal 90%" ring={nowQ.firstTry} ringColor={c.good} ringCaption="this week" spark={qh.map((h) => (h.firstTry == null ? null : h.firstTry * 100))} sparkColor={c.good} />
+      </StatRow>
+      <div className="dash-row r-3">
+        <ChartCard title="Problems found by type" sub={issuesNow ? 'This week' : 'All weeks (none found yet this week)'} bp={['Bar chart by [Issue type]', 'AC-05 · AC-06', 'processing']}><IssuesByType c={c} s={s} weekOnly={issuesNow > 0} /></ChartCard>
+        <ChartCard title="Problems found per week" sub="All courses and files" bp={['Column chart by week', 'AC-06', 'processing']}><IssuesByWeek c={c} s={s} /></ChartCard>
+        <ChartCard title="Files that passed the first check" sub="Percent of first uploads with no problems" bp={['Line chart · DAX [First-time pass rate]', 'AC-07', 'processing']}><FirstTryLine c={c} s={s} /></ChartCard>
+      </div>
       <div className="grid" style={{ gridTemplateColumns: 'minmax(0, 290px) minmax(0, 1fr)', alignItems: 'start' }}>
         <Bp layer="ingestion" tech="SharePoint view filtered by Status" trace="AC-08" className="card flush hide-sm" style={{ position: 'sticky', top: 96 }}>
           <div style={{ padding: '14px 16px 8px' }}>
@@ -43,6 +64,7 @@ export function Validation() {
         {file ? <FileReview key={file.id} file={file} /> : (
           <div className="card"><Empty icon={ShieldCheck} title="No file selected" action={<button className="btn primary" onClick={() => navigate('library')}><UploadCloud size={15} aria-hidden /> Go to data library</button>}>Upload a dataset first; it will appear here as Pending validation.</Empty></div>
         )}
+      </div>
       </div>
     </AppShell>
   );

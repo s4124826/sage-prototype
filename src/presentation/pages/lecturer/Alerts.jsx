@@ -1,8 +1,12 @@
 import { useState } from 'react';
 import { BellRing, Mail, Save, Trash2, Info, ArrowRight, Bell } from 'lucide-react';
 import { AppShell, useView } from '../../shell/AppShell.jsx';
-import { Bp, Switch, Sparkline, useStore, Empty, HowTo, fmtRisk, fmtAgo, fmtDateTime } from '../../components/ui.jsx';
+import { Bp, Switch, Sparkline, useStore, Empty, HowTo, Pager, usePaged, fmtRisk, fmtAgo, fmtDateTime } from '../../components/ui.jsx';
 import { CourseBar, AccessDenied } from './Overview.jsx';
+import { StatTile, StatRow, ChartCard, SimpleBars } from '../../charts/kit.jsx';
+import { useColors } from '../../charts/charts.jsx';
+import { CURRENT_WEEK } from '../../../data/seed.js';
+import { Users, BellDot, Send, MailCheck, Inbox, MailOpen } from 'lucide-react';
 import { atRiskHistory, atRiskStudents, courseKpis } from '../../../data/measures.js';
 import { authorisedCourses, canViewCourse } from '../../../iam/accessControl.js';
 import { DataAlert, EmailSubscription } from '../../../data/models.js';
@@ -80,9 +84,31 @@ function AlertsView({ courseId, previewId, view }) {
   };
 
   const latestEmail = notes.find((x) => x.channel === 'email');
+  const c = useColors();
+  const alertN = notes.filter((x) => x.channel === 'alert').length;
+  const emailN = notes.filter((x) => x.channel === 'email').length;
+  const unreadN = notes.filter((x) => !x.read).length;
+  const weekOf = (t) => CURRENT_WEEK - Math.floor((Date.now() - t) / (7 * 864e5));
+  const histData = history.map((h) => ({ name: `Wk ${h.week}`, count: h.count }));
+  const msgWeeks = Array.from({ length: CURRENT_WEEK - 1 }, (_, i) => i + 2).map((w) => ({
+    name: `Wk ${w}`,
+    Alerts: notes.filter((x) => x.channel === 'alert' && weekOf(x.createdAt) === w).length,
+    Emails: notes.filter((x) => x.channel === 'email' && weekOf(x.createdAt) === w).length,
+  })).map((d) => ({ ...d, total: d.Alerts + d.Emails }));
+  const pagedNotes = usePaged(notes, 6, courseId);
 
   if (view === 'email') {
     return (
+      <div className="stack">
+      <StatRow bp={['Card visuals · subscription status', 'AC-28 · AC-29']}>
+        <StatTile icon={MailCheck} label="Daily email" value={sub?.active ? 'On' : 'Off'} note={sub?.active ? 'Sent after each day’s first update' : 'Turn on below'} />
+        <StatTile icon={Send} label="Emails received" value={emailN} unit="so far" note="For this course" />
+        <StatTile icon={Users} label="Students in the email" value={k.atRisk} unit={`of ${k.students}`} ring={k.atRisk / k.students} ringColor={c.concern} ringCaption="of class" spark={history.map((h) => h.count)} sparkColor={c.concern} />
+        <StatTile icon={Mail} label="Sent to" value={user.email.split('@')[0]} note={`@${user.email.split('@')[1]}`} />
+      </StatRow>
+      <ChartCard title="Students in the daily email, week by week" sub="How long the list was after each weekly update" bp={['Column chart · DAX [At-risk count] by week', 'AC-28']}>
+        <SimpleBars c={c} data={histData} bars={[{ key: 'count', label: 'Students', color: c.concern }]} height={200} />
+      </ChartCard>
       <div className="grid g-2" style={{ alignItems: 'start' }}>
         <Bp layer="presentation" tech="Power BI email subscription (after data refresh)" trace="AC-28 · AC-29 · FR-28 · FR-29 · TC-07-03" className="card">
           <div className="row" style={{ flexWrap: 'nowrap', gap: 14 }}>
@@ -99,17 +125,28 @@ function AlertsView({ courseId, previewId, view }) {
           <EmailPreview courseId={courseId} note={latestEmail || { channel: 'email', createdAt: Date.now(), payload: null }} user={user} />
         </div>
       </div>
+      </div>
     );
   }
 
   if (view === 'inbox') {
     return (
+      <div className="stack">
+      <StatRow bp={['Card visuals · Notification centre counts', 'AC-27 · AC-28']}>
+        <StatTile icon={Inbox} label="Messages" value={notes.length} unit="in total" />
+        <StatTile icon={BellRing} label="Alerts" value={alertN} unit="received" ring={notes.length ? alertN / notes.length : 0} ringColor={c.concern} ringCaption="of messages" />
+        <StatTile icon={Mail} label="Daily emails" value={emailN} unit="received" ring={notes.length ? emailN / notes.length : 0} ringColor={c.ok} ringCaption="of messages" />
+        <StatTile icon={MailOpen} label="Unread" value={unreadN} unit="messages" note={unreadN ? 'Open one to mark it read' : 'All caught up'} />
+      </StatRow>
+      <ChartCard title="Messages by week" sub="Alerts and daily emails SAGE sent you for this course" bp={['Stacked column chart by [Channel]', 'AC-27 · AC-28']}>
+        <SimpleBars c={c} data={msgWeeks} bars={[{ key: 'Emails', label: 'Daily emails', color: c.ok }, { key: 'Alerts', label: 'Alerts', color: c.concern }]} stacked total="total" height={200} />
+      </ChartCard>
       <Bp layer="presentation" tech="Power BI Notification centre + email rendering" trace="AC-27 · AC-28 · AC-29" className="grid g-main" style={{ alignItems: 'start' }}>
         <div className="card">
           <div className="card-head"><Bell size={18} aria-hidden /><h2 className="card-title">Messages for {courseId}</h2></div>
           {notes.length === 0 ? (
             <Empty icon={Bell} title="Nothing yet">Alerts and emails appear here after the data is updated.</Empty>
-          ) : notes.map((x) => (
+          ) : pagedNotes.rows.map((x) => (
             <button key={x.id} className="list-row" onClick={() => navigate('alerts', { course: courseId, view: 'inbox', preview: x.id })} aria-pressed={preview?.id === x.id} style={preview?.id === x.id ? { background: 'var(--surface-2)' } : null}>
               {x.channel === 'alert' ? <BellRing size={16} aria-hidden style={{ color: 'var(--concern-text)', flex: 'none' }} /> : <Mail size={16} aria-hidden className="muted" style={{ flex: 'none' }} />}
               <div style={{ minWidth: 0, flex: 1 }}>
@@ -118,6 +155,7 @@ function AlertsView({ courseId, previewId, view }) {
               </div>
             </button>
           ))}
+          {notes.length > 6 && <Pager paged={pagedNotes} label="messages" />}
         </div>
         {preview && (
           <div className="card" style={{ position: 'sticky', top: 90 }}>
@@ -126,36 +164,22 @@ function AlertsView({ courseId, previewId, view }) {
           </div>
         )}
       </Bp>
+      </div>
     );
   }
 
   return (
-    <div className="stack" style={{ maxWidth: 880 }}>
-        <Bp layer="presentation" tech="Pinned dashboard card · DAX [At-risk count]" trace="US-07 · AC-26 · FR-26" note="Power BI data alerts can only be set on card, KPI and gauge tiles pinned to a dashboard — so the alert lives on this card." className="card">
-          <div className="card-head">
-            <h2 className="card-title" style={{ flex: 1 }}>Students who may need support now</h2>
-            {alert && <span className="chip tone-primary"><BellRing size={13} aria-hidden /> Alert above {alert.threshold}</span>}
-          </div>
-          {noResults ? (
-            <Empty icon={Info} title="Count not available">The latest update had no risk results, so alerts are paused until the next update.</Empty>
-          ) : (
-            <div className="row" style={{ alignItems: 'center', gap: 28 }}>
-              <div>
-                <div style={{ fontSize: 48, fontWeight: 700, lineHeight: 1, letterSpacing: '-0.03em', color: above ? 'var(--concern-text)' : 'var(--ink)' }}>{k.atRisk}</div>
-                <div className="muted" style={{ marginTop: 6 }}>of {k.students} students</div>
-              </div>
-              <div style={{ flex: 1, minWidth: 220 }}>
-                <Sparkline values={history.map((h) => h.count)} width={340} height={64} threshold={err ? undefined : n} color="var(--concern)" label={`Count by week: ${history.map((h) => `week ${h.week} ${h.count}`).join(', ')}. Your alert level ${n}.`} />
-                <div className="row small muted" style={{ justifyContent: 'space-between' }}>
-                  <span>Week {history[0]?.week}</span>
-                  <span>- - - your alert level</span>
-                  <span>Week {history[history.length - 1]?.week}</span>
-                </div>
-              </div>
-            </div>
-          )}
-          <button className="btn sm" style={{ marginTop: 16 }} onClick={() => navigate('overview', { course: courseId, view: 'students', filter: 'atrisk' })}>See these students <ArrowRight size={14} aria-hidden /></button>
-        </Bp>
+    <div className="stack">
+      <StatRow bp={['Card visuals · DAX [At-risk count], data alert', 'AC-26 · AC-27']}>
+        <StatTile icon={Users} label="May need support now" value={k.atRisk} unit={`of ${k.students}`} ring={k.atRisk / k.students} ringColor={c.concern} ringCaption="of class" spark={history.map((h) => h.count)} sparkColor={c.concern} />
+        <StatTile icon={BellDot} label="Your alert level" value={alert ? `> ${alert.threshold}` : 'Not set'} unit={alert ? 'students' : ''} note={alert ? (k.atRisk > alert.threshold ? 'Above your level now' : `${alert.threshold - k.atRisk + 1} more before an alert`) : 'Create one below'} />
+        <StatTile icon={BellRing} label="Alerts received" value={alertN} unit="so far" note={alertN ? `Last one ${fmtAgo(notes.find((x) => x.channel === 'alert').createdAt)}` : 'None yet: the count stayed below your level'} />
+        <StatTile icon={Send} label="How you’re told" value={alert ? (alert.email ? 'Bell + email' : 'Bell only') : '—'} note={alert ? (alert.frequency === 'hourly' ? 'At most once an hour' : 'At most once a day') : ''} />
+      </StatRow>
+      <div className="dash-row r-1-1">
+        <ChartCard title="Students who may need support vs your alert level" sub="You get an alert when a bar goes above the dashed line" bp={['Column chart with constant line = alert threshold', 'AC-26 · AC-27']}>
+          <SimpleBars c={c} data={histData} bars={[{ key: 'count', label: 'Students', color: c.concern }]} height={250} refY={err ? null : n} refLabel={`Your level: ${n}`} yMax={Math.max(n + 2, ...history.map((h) => h.count + 1))} />
+        </ChartCard>
 
         <Bp layer="presentation" tech="Power BI data alert (Manage alerts pane)" trace="AC-26 · AC-27 · FR-26 · FR-27 · TC-07-01 · TC-07-02 · C-07" note="The personal threshold never changes the agreed risk criteria, which only administrators control." className="card">
           <div className="card-head">
@@ -192,6 +216,7 @@ function AlertsView({ courseId, previewId, view }) {
           </div>
         </Bp>
 
+      </div>
     </div>
   );
 }

@@ -189,3 +189,13 @@ export const SAMPLE_FILES = [
   { name: 'ISYS2101_risk_scores_wk6.csv', datasetType: 'risk_scores', courseId: 'ISYS2101', build: () => sampleRiskScores('ISYS2101'), hint: 'Risk scores from the model', sizeKb: 2.1 },
   { name: 'Week6_teaching_summary.pdf', datasetType: 'lms_activity', courseId: 'ISYS2101', build: () => [], hint: 'Wrong file type', sizeKb: 184 },
 ];
+
+// ---------- Operations history for the admin dashboards (synthetic, weeks before the live week) ----------
+// uploads includes re-uploads after correction; firstTry = share of files that passed on their first check.
+export const OPS_HISTORY = [
+  { week: 1, uploads: 21, firstTry: 0.67, issues: { template: 3, missing: 9, format: 6, duplicate: 2, identifier: 4 } },
+  { week: 2, uploads: 20, firstTry: 0.75, issues: { template: 2, missing: 7, format: 5, duplicate: 1, identifier: 3 } },
+  { week: 3, uploads: 19, firstTry: 0.84, issues: { template: 1, missing: 5, format: 3, duplicate: 1, identifier: 2 } },
+  { week: 4, uploads: 19, firstTry: 0.84, issues: { template: 0, missing: 4, format: 3, duplicate: 0, identifier: 2 } },
+  { week: 5, uploads: 18, firstTry: 0.89, issues: { template: 0, missing: 3, format: 2, duplicate: 1, identifier: 1 } },
+];

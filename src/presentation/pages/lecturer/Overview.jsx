@@ -8,6 +8,11 @@ import { authorisedCourses, canViewCourse } from '../../../iam/accessControl.js'
 import { COURSES } from '../../../data/seed.js';
 import { RiskBand } from '../../../data/models.js';
 import { navigate, useRoute } from '../../router.js';
+import { CourseDashboard, BandsByWeek, BandDonut, GradeBands, SubmissionsByAssessment, MarkVsActivity, GroupProfile, ActivityHeatmap } from './Dashboard.jsx';
+import { StatTile, StatRow, ChartCard, SimpleBars, pct } from '../../charts/kit.jsx';
+import { useColors } from '../../charts/charts.jsx';
+import { STUDENTS, ASSESSMENTS } from '../../../data/seed.js';
+import { UserCheck, Sparkles, Eye, HelpCircle as QIcon, FileWarning, TrendingDown, FileCheck2, GraduationCap, MousePointerClick, ListChecks } from 'lucide-react';
 
 /** Course picker: big tabs with the full course name (Power BI slicer filtered by row-level security). */
 export function CourseSlicer({ courseId, onSelect }) {
@@ -80,6 +85,7 @@ export function Overview() {
   const view = useView('overview');
   const setCourse = (id) => navigate('overview', { course: id, view });
   const head = {
+    dashboard: ['Course dashboard', 'Performance, engagement and risk for your course at a glance', null],
     week: [`Hello, ${user.name}`, 'Who may need your support this week', ['Choose your course', 'Check the students listed', 'Click “View” to see why']],
     performance: ['Class performance', 'Marks, work handed in and online activity, compared week by week', ['Choose your course', 'Read the three numbers', 'Use “Show” to change the chart']],
     students: ['Student list', 'Every student in the course. Find, filter and sort.', ['Type a name to find a student', 'Use “Show” and “Sort by”', 'Click “View” for details']],
@@ -88,9 +94,9 @@ export function Overview() {
   return (
     <AppShell title={head[0]} crumbs={head[1]}>
       <div className="stack">
-        <HowTo id={`overview-${view}`} steps={head[2]} />
+        {head[2] && <HowTo id={`overview-${view}`} steps={head[2]} />}
         <CourseSlicer courseId={courseId} onSelect={setCourse} />
-        {allowed ? <CourseView key={`${courseId}-${view}`} courseId={courseId} view={view} initialFilter={params.filter} /> : <AccessDenied courseId={courseId} onBack={() => setCourse(mine[0].id)} />}
+        {allowed && view === 'dashboard' ? <CourseDashboard key={courseId} courseId={courseId} /> : allowed ? <CourseView key={`${courseId}-${view}`} courseId={courseId} view={view} initialFilter={params.filter} /> : <AccessDenied courseId={courseId} onBack={() => setCourse(mine[0].id)} />}
       </div>
     </AppShell>
   );
@@ -121,10 +127,38 @@ function CourseView({ courseId, view, initialFilter }) {
   const clear = () => { setShow('all'); setQuery(''); };
   const seeAll = () => navigate('overview', { course: courseId, view: 'students', filter: 'atrisk' });
   const open = (id) => navigate('student', { course: courseId, id });
+  const c = useColors();
+  const lmsFirst = trend.find((t) => t.lms != null)?.lms;
+  const chg = (now, prev, unit = '', digits = 0) => (now == null || prev == null ? null : Math.abs(now - prev) < 0.05 ? 'Same as last week' : `${now > prev ? '↑' : '↓'} ${Math.abs(now - prev).toFixed(digits)}${unit} from last week`);
+  const monitorN = rows.filter((r) => r.band === RiskBand.MONITOR).length;
+  const unavailN = rows.filter((r) => r.band === RiskBand.UNAVAILABLE).length;
+  const missingN = rows.filter((r) => r.missing > 0).length;
+  const lessActiveN = rows.filter((r) => r.lmsTrend != null && r.lmsTrend <= -0.1).length;
+  const actGroups = [
+    { name: 'Much less', key: (t) => t != null && t <= -0.3, color: c.concern },
+    { name: 'Less', key: (t) => t != null && t > -0.3 && t <= -0.1, color: c.watch },
+    { name: 'Same', key: (t) => t != null && t > -0.1 && t < 0.1, color: c.na },
+    { name: 'More', key: (t) => t != null && t >= 0.1, color: c.ok },
+    { name: 'No data', key: (t) => t == null, color: '#c4c8cf' },
+  ].map((g) => ({ name: g.name, n: rows.filter((r) => g.key(r.lmsTrend)).length, color: g.color }));
+  const week = liveWeek(courseId);
+  const markByAssessment = ASSESSMENTS.filter((a) => a.week <= week).map((a) => {
+    const marks = STUDENTS[courseId].map((st) => st.assessments.find((x) => x.id === a.id)?.mark).filter((m) => m != null);
+    return { name: a.name, mark: marks.length ? Math.round(marks.reduce((x, y) => x + y, 0) / marks.length) : null };
+  });
+  const perWeek = (r) => r.lmsTotal / (r.lmsSeries.filter((w) => w.lms != null).length || 1);
+  const actBins = [[0, 10], [10, 15], [15, 20], [20, 25], [25, 99]].map(([a, b]) => ({ name: b === 99 ? `${a}+` : `${a}–${b - 1}`, n: rows.filter((r) => perWeek(r) >= a && perWeek(r) < b).length }));
 
   return (
     <>
       {view === 'week' && <>
+      <StatRow bp={['Card visuals · DAX [At-risk count], [Newly meets]', 'AC-22 · AC-23']}>
+        <StatTile icon={UserCheck} label="Review suggested" value={k.atRisk} unit={`of ${k.students}`} ring={k.atRisk / k.students} ringColor={c.concern} ringCaption="of class" spark={trend.map((t) => t.atRisk)} sparkColor={c.concern}
+          delta={k.atRiskPrev == null ? null : k.atRisk === k.atRiskPrev ? 'Same as last week' : `${k.atRisk > k.atRiskPrev ? '↑' : '↓'} ${Math.abs(k.atRisk - k.atRiskPrev)} from last week`} deltaGood={k.atRisk === k.atRiskPrev ? null : k.atRisk < k.atRiskPrev} />
+        <StatTile icon={Sparkles} label="New this week" value={k.newlyMeets} unit="students" note="Flagged for the first time" ring={k.atRisk ? k.newlyMeets / k.atRisk : 0} ringColor={c.concern} ringCaption="of flagged" />
+        <StatTile icon={Eye} label="Monitor" value={monitorN} unit="students" note="Keep an eye on" ring={monitorN / k.students} ringColor={c.watch} ringCaption="of class" />
+        <StatTile icon={QIcon} label="Not enough data" value={unavailN} unit="students" note="No risk result yet" ring={unavailN / k.students} ringColor="#9ca3af" ringCaption="of class" />
+      </StatRow>
       <div className="grid g-main" style={{ alignItems: 'start' }}>
         <Bp layer="presentation" tech="Card + table visual filtered by [Meets agreed criteria]" trace="AC-22–AC-25 · FR-22–FR-25 (merged into UC-04)" note="Neutral wording (‘may need support’, ‘Review suggested’) — the list prompts a conversation, not a judgement." className="card kpi-accent-card">
           {noResults ? (
@@ -167,31 +201,23 @@ function CourseView({ courseId, view, initialFilter }) {
         </Bp>
       </div>
 
-      <div className="row" style={{ gap: 10 }}>
-        <button className="btn" onClick={() => navigate('overview', { course: courseId, view: 'students' })}>See all {k.students} students <ArrowRight size={15} aria-hidden /></button>
-        <button className="btn ghost" onClick={() => navigate('overview', { course: courseId, view: 'performance' })}>See class performance</button>
+      <div className="dash-row r-2-1">
+        <ChartCard title="Flagged students, week by week" sub="Review suggested and Monitor after each weekly update" bp={['Stacked column chart by [Risk band]', 'AC-19 · AC-22']}><BandsByWeek courseId={courseId} c={c} /></ChartCard>
+        <ChartCard title="This week’s risk results" sub={`${rows.filter((r) => r.score != null).length} of ${rows.length} students have a result`} bp={['Donut chart by [Risk band]', 'AC-19 · AC-21']}><BandDonut rows={rows} c={c} /></ChartCard>
+      </div>
+      <div className="dash-row r-2-1">
+        <ChartCard title="Online activity by week: highest-risk students" sub="Actions per week. Darker = more active; “–” = no data received" bp={['Matrix visual with conditional formatting', 'AC-14 · AC-17']}><ActivityHeatmap rows={rows} courseId={courseId} /></ChartCard>
+        <ChartCard title="Flagged students vs rest of class" sub="Each axis scored 0–100, higher is better" bp={['Radar chart (custom visual)', 'AC-13 · AC-14']}><GroupProfile rows={rows} c={c} /></ChartCard>
       </div>
       </>}
 
       {view === 'performance' && <>
-      <div className="grid g-3">
-        <Bp layer="presentation" tech="Card visual · DAX [Average mark]" trace="AC-13 · FR-13" className="card kpi">
-          <span className="kpi-label">Average mark</span>
-          <span className="kpi-value">{fmtNum(k.avgMark, 0)}<span className="unit">out of 100</span></span>
-          <Delta now={k.avgMark} prev={k.avgMarkPrev} />
-        </Bp>
-        <Bp layer="presentation" tech="Card visual · DAX [Submission rate]" trace="AC-13 · FR-13" className="card kpi">
-          <span className="kpi-label">Work handed in</span>
-          <span className="kpi-value">{fmtPct(k.submissionRate)}</span>
-          <Delta now={k.submissionRate} prev={k.submissionRatePrev} pct />
-        </Bp>
-        <Bp layer="presentation" tech="Card visual · DAX [LMS per student]" trace="AC-14 · FR-14 · AF-04.2" className="card kpi">
-          <span className="kpi-label">Online activity per student <span className="muted" title="Actions in the learning system (LMS), such as opening content or taking quizzes">(LMS)</span></span>
-          {k.lmsPerStudent == null ? <span className="kpi-value" style={{ fontSize: 20 }}>Not available</span> : <span className="kpi-value">{fmtNum(k.lmsPerStudent, 0)}<span className="unit">actions this week</span></span>}
-          <Delta now={k.lmsPerStudent} prev={k.lmsPerStudentPrev} digits={0} />
-        </Bp>
-      </div>
-
+      <StatRow bp={['Card visuals with sparklines · DAX measures', 'AC-13 · AC-14 · FR-13 · FR-14']}>
+        <StatTile icon={GraduationCap} label="Average mark" value={fmtNum(k.avgMark, 0)} unit="/ 100" ring={k.avgMark / 100} ringColor={c.ok} ringCaption="of 100" spark={trend.map((t) => t.mark)} sparkColor={c.ok} delta={chg(k.avgMark, k.avgMarkPrev)} deltaGood={k.avgMark >= k.avgMarkPrev} />
+        <StatTile icon={FileCheck2} label="Work handed in" value={fmtPct(k.submissionRate)} ring={k.submissionRate} ringColor={c.ok} ringCaption="handed in" spark={trend.map((t) => t.submission)} sparkColor={c.ok} delta={chg(k.submissionRate * 100, k.submissionRatePrev * 100, '%')} deltaGood={k.submissionRate >= k.submissionRatePrev} />
+        <StatTile icon={MousePointerClick} label="Online activity" value={k.lmsPerStudent == null ? '—' : fmtNum(k.lmsPerStudent, 0)} unit="actions / student" ring={lmsFirst && k.lmsPerStudent ? k.lmsPerStudent / lmsFirst : null} ringColor={c.ok} ringCaption="vs week 1" spark={trend.map((t) => t.lms)} sparkColor={c.ok} delta={chg(k.lmsPerStudent, k.lmsPerStudentPrev)} deltaGood={k.lmsPerStudent >= k.lmsPerStudentPrev} />
+        <StatTile icon={ListChecks} label="Assessments due" value={markByAssessment.length} unit={`of ${ASSESSMENTS.length}`} ring={markByAssessment.length / ASSESSMENTS.length} ringColor={c.ok} ringCaption="so far" note={`${missingN} students have missing work`} />
+      </StatRow>
       <Bp layer="presentation" tech="Combo chart + field parameter (indicator selector)" trace="AC-17 · FR-17 · TC-04-05" className="card">
         <div className="card-head" style={{ flexWrap: 'wrap' }}>
           <div style={{ flex: 1, minWidth: 220 }}>
@@ -208,10 +234,36 @@ function CourseView({ courseId, view, initialFilter }) {
         <TrendChart data={trend} indicator={indicator} />
         {trend.some((t) => t.lmsMissing) && indicator === 'lms' && <p className="footnote">Striped week = no data was received for that week.</p>}
       </Bp>
+      <div className="dash-row r-3">
+        <ChartCard title="Average mark by grade band" sub="Students per grade band, based on marks so far" bp={['Column chart, grade-band bins', 'AC-13']}><GradeBands rows={rows} c={c} /></ChartCard>
+        <ChartCard title="Submissions by assessment" sub="On time, late and missing, for work due so far" bp={['Stacked bar chart by [Submission status]', 'AC-13']}><SubmissionsByAssessment courseId={courseId} c={c} /></ChartCard>
+        <ChartCard title="Online activity and marks by risk group" sub="Students who are less active online also score lower" bp={['Butterfly (tornado) bar chart by [Risk band]', 'AC-14 · AC-17']}><MarkVsActivity rows={rows} c={c} /></ChartCard>
+      </div>
+      <div className="dash-row r-2-1">
+        <ChartCard title="Average mark by assessment" sub="Class average for each piece of work marked so far" bp={['Column chart · DAX [Average mark] by assessment', 'AC-13']}>
+          <SimpleBars c={c} data={markByAssessment} bars={[{ key: 'mark', label: 'Average mark', color: c.ok }]} yMax={100} height={210} />
+        </ChartCard>
+        <ChartCard title="How active students are online" sub="Students by average actions per week" bp={['Column chart, activity bins', 'AC-14']}>
+          <SimpleBars c={c} data={actBins} bars={[{ key: 'n', label: 'Students', color: c.ok }]} height={210} />
+        </ChartCard>
+      </div>
 
       </>}
 
       {view === 'students' && <>
+      <StatRow bp={['Card visuals · DAX measures', 'AC-15 · AC-16']}>
+        <StatTile icon={Users} label="Students" value={k.students} unit="enrolled" ring={rows.filter((r) => r.score != null).length / k.students} ringColor={c.ok} ringCaption="have a result" />
+        <StatTile icon={UserCheck} label="Review or Monitor" value={k.atRisk + monitorN} unit="students" ring={(k.atRisk + monitorN) / k.students} ringColor={c.concern} ringCaption="of class" note={`${k.atRisk} Review · ${monitorN} Monitor`} />
+        <StatTile icon={FileWarning} label="Has missing work" value={missingN} unit="students" ring={missingN / k.students} ringColor={c.concern} ringCaption="of class" />
+        <StatTile icon={TrendingDown} label="Less active online" value={lessActiveN} unit="students" ring={lessActiveN / k.students} ringColor={c.watch} ringCaption="of class" note="Compared with the first weeks" />
+      </StatRow>
+      <div className="dash-row r-3">
+        <ChartCard title="Students by risk result" sub="This week" bp={['Donut chart by [Risk band]', 'AC-19']}><BandDonut rows={rows} c={c} /></ChartCard>
+        <ChartCard title="Students by grade band" sub="Based on marks so far" bp={['Column chart, grade-band bins', 'AC-13']}><GradeBands rows={rows} c={c} /></ChartCard>
+        <ChartCard title="Online activity since the first weeks" sub="Students by change in online activity" bp={['Column chart by [Activity trend group]', 'AC-14']}>
+          <SimpleBars c={c} data={actGroups} bars={[{ key: 'n', label: 'Students', color: c.na }]} colorBy={(d) => d.color} height={210} />
+        </ChartCard>
+      </div>
       <Bp id="student-table" layer="presentation" tech="Table visual + slicers + sort, drillthrough to student page" trace="AC-15 · AC-16 · FR-15 · FR-16 · TC-04-04" className="card flush">
         <div style={{ padding: '20px 22px 16px', display: 'grid', gap: 14 }}>
           <div className="row">

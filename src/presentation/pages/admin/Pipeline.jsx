@@ -1,6 +1,10 @@
 import { useState } from 'react';
 import { Upload, ShieldCheck, Merge, Cpu, RefreshCw, Check, AlertTriangle, Loader2, CheckCircle2, Circle, LifeBuoy, History, XCircle, Users, Link2, Unlink } from 'lucide-react';
 import { AppShell, useView } from '../../shell/AppShell.jsx';
+import { StatTile, StatRow, ChartCard, SimpleBars, SimpleDonut, pct } from '../../charts/kit.jsx';
+import { useColors } from '../../charts/charts.jsx';
+import { FilesByCourse, FirstTryLine, IssuesByType, RefreshRuns, fileCounts, qualityHistory } from './adminCharts.jsx';
+import { FileCheck2, CircleDot, Layers3, Timer, UsersRound, Link as LinkIcon, Unlink as UnlinkIcon, Percent, Bell as BellIcon } from 'lucide-react';
 import { Bp, Banner, FileStatusChip, useStore, fmtAgo, fmtDateTime } from '../../components/ui.jsx';
 import { store } from '../../../data/dataStore.js';
 import { COURSES, CURRENT_WEEK } from '../../../data/seed.js';
@@ -45,6 +49,18 @@ export function Pipeline() {
   const view = useView('pipeline');
   const [courseId, setCourseId] = useState(params.course || 'ISYS2101');
   const live = s.versions.find((v) => v.version === s.liveVersion);
+  const c = useColors();
+  const fc = fileCounts(s);
+  const upToDate = COURSES.filter((co) => live?.courseWeeks[co.id] === CURRENT_WEEK).length;
+  const qh = qualityHistory(s);
+  const cons = COURSES.map((co) => s.consolidations[co.id]).filter(Boolean);
+  const matched = cons.reduce((a, x) => a + x.matchedStudents, 0);
+  const linked = cons.reduce((a, x) => a + x.linkedRecords, 0);
+  const unmatched = cons.reduce((a, x) => a + x.unmatched.length, 0);
+  const runs = s.refreshHistory;
+  const okRuns = runs.filter((r) => r.ok);
+  const lastRun = runs[runs.length - 1];
+  const readyToPublish = COURSES.map((co) => ({ co, ready: s.consolidations[co.id]?.week === CURRENT_WEEK }));
   const head = {
     progress: ['Progress by course', `Week ${CURRENT_WEEK}: where each course is, from upload to the lecturer dashboard`],
     combine: ['Combine files', 'Join the five checked files into one view per course'],
@@ -62,6 +78,12 @@ export function Pipeline() {
   return (
     <AppShell title={head[0]} crumbs={head[1]}>
       <div className="stack">
+        {view === 'progress' && <StatRow bp={['Card visuals · SharePoint status counts', 'AC-08 · AC-12 · NFR-15']}>
+          <StatTile icon={FileCheck2} label="Files passed this week" value={fc.passed} unit={`of ${fc.total}`} ring={fc.passed / fc.total} ringColor={c.good} ringCaption="passed" spark={qh.map((h) => h.uploads)} sparkColor={c.ok} sparkLabel="Uploads by week" />
+          <StatTile icon={CircleDot} label="Still to do" value={fc.pending + fc.fix + fc.missing} unit="files" note={`${fc.missing} not uploaded · ${fc.fix} to fix · ${fc.pending} waiting`} ring={(fc.pending + fc.fix + fc.missing) / fc.total} ringColor={c.watch} ringCaption="of files" />
+          <StatTile icon={Layers3} label="Courses up to date" value={upToDate} unit={`of ${COURSES.length}`} ring={upToDate / COURSES.length} ringColor={c.ok} ringCaption={`week ${CURRENT_WEEK}`} note="Lecturers see this week’s data" />
+          <StatTile icon={Timer} label="Lecturers see" value={`v${s.liveVersion}`} note={live ? `Published ${fmtDateTime(live.publishedAt)}` : ''} />
+        </StatRow>}
         {view === 'progress' && <Bp layer="processing" tech="Layered flow: SharePoint → Power Query → semantic model → report" trace="UC-01 → UC-03 → UC-05 · Section 2.1.2" note="The metro line is the Layered Architecture drawn as a working screen: each station is a layer boundary." className="card">
           <div className="card-head">
             <div>
@@ -107,8 +129,52 @@ export function Pipeline() {
           </div>
         </Bp>}
 
-        {view === 'combine' && <div style={{ maxWidth: 820 }}><ConsolidationPanel courseId={courseId} setCourseId={setCourseId} /></div>}
-        {view === 'publish' && <div style={{ maxWidth: 820 }}><RefreshPanel /></div>}
+        {view === 'progress' && (
+          <div className="dash-row r-3">
+            <ChartCard title="This week’s files by course" sub={`Six files per course, week ${CURRENT_WEEK}`} bp={['Stacked bar chart by [Status]', 'AC-08', 'ingestion']}><FilesByCourse c={c} s={s} /></ChartCard>
+            <ChartCard title="Files that passed the first check" sub="Percent of files with no problems on first upload" bp={['Line chart · DAX [First-time pass rate]', 'AC-05 · AC-07', 'processing']}><FirstTryLine c={c} s={s} /></ChartCard>
+            <ChartCard title="Problems found, all weeks" sub="By type of check" bp={['Bar chart by [Issue type]', 'AC-05 · AC-06', 'processing']}><IssuesByType c={c} s={s} /></ChartCard>
+          </div>
+        )}
+
+        {view === 'combine' && <>
+          <StatRow bp={['Card visuals · consolidation results', 'AC-10 · AC-11 · AF-03.2']}>
+            <StatTile icon={UsersRound} label="Students matched" value={matched} unit="all courses" ring={1} ringColor={c.good} ringCaption="matched" />
+            <StatTile icon={LinkIcon} label="Records linked" value={linked.toLocaleString()} note="Across the five files" />
+            <StatTile icon={UnlinkIcon} label="Records left out" value={unmatched} unit="unmatched" note="Need checking with Student Records" ring={unmatched / (linked + unmatched)} ringColor={c.concern} ringCaption="of records" />
+            <StatTile icon={Percent} label="Match rate" value={`${((linked / (linked + unmatched)) * 100).toFixed(1)}%`} note="Records joined to a student" />
+          </StatRow>
+          <div className="dash-row r-1-1">
+            <ConsolidationPanel courseId={courseId} setCourseId={setCourseId} />
+            <div className="stack">
+              <ChartCard title="Records linked per course" sub="Latest combine for each course" bp={['Column chart · [Linked records]', 'AC-10', 'processing']}>
+                <SimpleBars c={c} data={cons.map((x) => ({ name: x.courseId, n: x.linkedRecords }))} bars={[{ key: 'n', label: 'Records', color: c.ok }]} height={190} />
+              </ChartCard>
+              <ChartCard title="Records left out per course" sub="Not matched to a student, so not used" bp={['Column chart · [Unmatched records]', 'AF-03.2', 'processing']}>
+                <SimpleBars c={c} data={cons.map((x) => ({ name: x.courseId, n: x.unmatched.length }))} bars={[{ key: 'n', label: 'Records', color: c.concern }]} height={170} />
+              </ChartCard>
+            </div>
+          </div>
+        </>}
+
+        {view === 'publish' && <>
+          <StatRow bp={['Card visuals · refresh history', 'AC-18 · NFR-03 · NFR-15']}>
+            <StatTile icon={Timer} label="Live version" value={`v${s.liveVersion}`} note={live ? `Published ${fmtDateTime(live.publishedAt)}` : ''} />
+            <StatTile icon={Layers3} label="Ready to publish" value={readyToPublish.filter((r) => r.ready).length} unit={`of ${COURSES.length} courses`} ring={readyToPublish.filter((r) => r.ready).length / COURSES.length} ringColor={c.ok} ringCaption="ready" />
+            <StatTile icon={FileCheck2} label="Successful updates" value={pct(okRuns.length / runs.length)} note={`${okRuns.length} of ${runs.length} runs`} ring={okRuns.length / runs.length} ringColor={c.good} ringCaption="success" />
+            <StatTile icon={BellIcon} label="Average update time" value={Math.round(okRuns.reduce((a, r) => a + r.durationMin, 0) / okRuns.length)} unit="minutes" note={lastRun ? `Last run ${lastRun.durationMin} min` : ''} spark={runs.map((r) => r.durationMin)} sparkColor={c.ok} sparkLabel="By run" />
+          </StatRow>
+          <div className="dash-row r-1-1">
+            <RefreshPanel />
+            <div className="stack">
+              <ChartCard title="Time taken by each update" sub="Red = failed run (the previous version stayed live)" bp={['Column chart · refresh history', 'NFR-03 · NFR-15', 'data']}><RefreshRuns c={c} s={s} /></ChartCard>
+              <ChartCard title="Courses ready for the next update" sub="Combined for this week" bp={['Donut chart', 'AC-18', 'data']}>
+                <SimpleDonut c={c} center={readyToPublish.filter((r) => r.ready).length} centerSub="ready" size={140}
+                  data={[{ name: 'Ready', value: readyToPublish.filter((r) => r.ready).length, color: c.good }, { name: 'Not ready yet', value: readyToPublish.filter((r) => !r.ready).length, color: '#c4c8cf' }]} />
+              </ChartCard>
+            </div>
+          </div>
+        </>}
       </div>
     </AppShell>
   );

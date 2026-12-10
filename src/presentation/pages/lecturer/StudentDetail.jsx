@@ -1,7 +1,12 @@
 import { ArrowLeft, HeartHandshake, CircleSlash, Info, CheckCircle2, Clock, XCircle } from 'lucide-react';
 import { AppShell } from '../../shell/AppShell.jsx';
 import { Bp, RiskChip, useStore, Empty, fmtPct, fmtRisk } from '../../components/ui.jsx';
-import { SignalTimeline } from '../../charts/charts.jsx';
+import { useColors } from '../../charts/charts.jsx';
+import { StatTile, StatRow, ChartCard, SimpleBars, SimpleLine, pct, tip } from '../../charts/kit.jsx';
+import { ResponsiveContainer, RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Legend, Tooltip } from 'recharts';
+import { Activity as ActIcon, GraduationCap, FileCheck2, MousePointerClick } from 'lucide-react';
+import { courseKpis, courseStudents } from '../../../data/measures.js';
+import { ASSESSMENTS } from '../../../data/seed.js';
 import { studentMetrics, observedIndicators, modelStatus, liveWeek } from '../../../data/measures.js';
 import { canViewCourse } from '../../../iam/accessControl.js';
 import { STUDENTS, COURSES } from '../../../data/seed.js';
@@ -78,6 +83,26 @@ export function StudentDetail() {
 
   const ind = observedIndicators(m);
   const due = student.assessments.filter((a) => a.week <= week);
+  const c = useColors();
+  const k = courseKpis(courseId);
+  const classRows = courseStudents(courseId);
+  const lineData = timeline.map((t, i) => ({ name: t.label, student: t.lms, typical: classLms[i] }));
+  const markData = ASSESSMENTS.filter((a) => a.week <= week).map((a) => {
+    const ms = peers.map((p) => p.assessments.find((x) => x.id === a.id)?.mark).filter((x) => x != null);
+    return { name: a.name, student: student.assessments.find((x) => x.id === a.id)?.mark ?? null, cls: ms.length ? Math.round(ms.reduce((x, y) => x + y, 0) / ms.length) : null };
+  });
+  const perWeek = (r) => r.lmsTotal / (r.lmsSeries.filter((w) => w.lms != null).length || 1);
+  const maxAct = Math.max(...classRows.map(perWeek), 1);
+  const onTime = (st) => { const d = st.assessments.filter((a) => ['Submitted', 'Late', 'Missing'].includes(a.status)); return d.length ? d.filter((a) => a.status === 'Submitted').length / d.length : null; };
+  const avgOf = (xs) => { const v = xs.filter((x) => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0; };
+  const radar = [
+    { k: 'Mark', me: m.avgMark ?? 0, cls: avgOf(classRows.map((r) => r.avgMark)) },
+    { k: 'Handed in', me: (m.submissionRate ?? 0) * 100, cls: avgOf(classRows.map((r) => r.submissionRate)) * 100 },
+    { k: 'On time', me: (onTime(student) ?? 0) * 100, cls: avgOf(peers.map(onTime)) * 100 },
+    { k: 'Activity', me: (perWeek(m) / maxAct) * 100, cls: (avgOf(classRows.map(perWeek)) / maxAct) * 100 },
+    { k: 'Kept active', me: m.lmsTrend == null ? 0 : Math.max(0, Math.min(1, 1 + m.lmsTrend)) * 100, cls: avgOf(classRows.map((r) => (r.lmsTrend == null ? null : Math.max(0, Math.min(1, 1 + r.lmsTrend))))) * 100 },
+  ].map((d) => ({ ...d, me: Math.round(d.me), cls: Math.round(d.cls) }));
+  const typicalNow = classLms[classLms.length - 1];
 
   return (
     <AppShell title={m.name} crumbs={`Student ${m.id} · ${course.id} ${course.name}`}>
@@ -86,6 +111,12 @@ export function StudentDetail() {
           <button className="btn" onClick={back}><ArrowLeft size={16} aria-hidden /> Back</button>
         </div>
 
+        <StatRow bp={['Card visuals for one student vs class', 'AC-13 · AC-14 · AC-19']}>
+          <StatTile icon={ActIcon} label="Missing or late work" value={m.missing + m.late} unit={`of ${due.length} due`} ring={due.length ? (m.missing + m.late) / due.length : 0} ringColor={c.concern} ringCaption="of due work" note={`${m.missing} missing · ${m.late} late`} />
+          <StatTile icon={GraduationCap} label="Average mark" value={m.avgMark == null ? '—' : Math.round(m.avgMark)} unit="/ 100" ring={(m.avgMark ?? 0) / 100} ringColor={m.avgMark < k.avgMark - 10 ? c.concern : c.ok} ringCaption="of 100" note={`Class average ${Math.round(k.avgMark)}`} />
+          <StatTile icon={FileCheck2} label="Work handed in" value={pct(m.submissionRate)} ring={m.submissionRate} ringColor={m.missing ? c.concern : c.ok} ringCaption="handed in" note={m.missing ? `${m.missing} missing · class ${pct(k.submissionRate)}` : `Class ${pct(k.submissionRate)}`} />
+          <StatTile icon={MousePointerClick} label="Online activity this week" value={m.lmsCurrent ?? '—'} unit="actions" ring={typicalNow ? Math.min(1, (m.lmsCurrent ?? 0) / typicalNow) : null} ringColor={c.watch} ringCaption="of typical" spark={m.lmsSeries.map((w) => w.lms)} sparkColor={m.meets ? c.concern : c.ok} note={`Typical student ${typicalNow ?? '—'}`} />
+        </StatRow>
         <div className="grid g-main" style={{ alignItems: 'start' }}>
           <Bp layer="presentation" tech="Drillthrough page (student_id, course_id)" trace="UC-04 step 4 · AC-15" note="Observed indicators are descriptive data, labelled honestly as not a model explanation (the CSV holds only the score)." className="card">
             <div className="card-head">
@@ -112,22 +143,27 @@ export function StudentDetail() {
           <RiskCard m={m} />
         </div>
 
-        <Bp layer="presentation" tech="Combo chart (LMS bars, mark line, class median)" trace="AC-13 · AC-14 · AC-17" className="card">
-          <div className="card-head">
-            <div style={{ flex: 1 }}>
-              <h2 className="card-title">Week by week</h2>
-              <p className="card-sub">Bars = online activity · dots = marks · dashed line = a typical student in this class</p>
-            </div>
-          </div>
-          <SignalTimeline data={timeline} classLms={classLms} />
-          <div className="legend-row">
-            <span><i style={{ background: 'var(--primary)', opacity: 0.75 }} />Online activity</span>
-            <span><i style={{ background: 'var(--gold)', borderRadius: '50%' }} />Mark</span>
-            <span><i style={{ background: 'var(--concern)' }} />Missed work</span>
-            <span><i style={{ border: '2px dashed var(--muted)', background: 'transparent' }} />Typical student</span>
-            <span><i style={{ background: 'var(--hatch)' }} />No data</span>
-          </div>
-        </Bp>
+        <div className="dash-row r-3">
+          <ChartCard title="Online activity by week" sub="This student compared with a typical student in the class" bp={['Line chart · student vs class median', 'AC-14 · AC-17']}>
+            <SimpleLine c={c} data={lineData} lines={[{ key: 'student', label: m.name.split(' ').slice(-1)[0] === m.name ? m.name : m.name, color: c.concern }, { key: 'typical', label: 'Typical student', color: c.ok }]} height={220} />
+          </ChartCard>
+          <ChartCard title="Marks by assessment" sub="This student compared with the class average" bp={['Clustered column chart', 'AC-13']}>
+            <SimpleBars c={c} data={markData} bars={[{ key: 'student', label: m.name, color: c.concern }, { key: 'cls', label: 'Class average', color: c.ok }]} yMax={100} height={220} />
+          </ChartCard>
+          <ChartCard title="Student profile vs class" sub="Each axis scored 0–100, higher is better" bp={['Radar chart (custom visual)', 'AC-13 · AC-14']}>
+            <ResponsiveContainer width="100%" height={250}>
+              <RadarChart data={radar} outerRadius="66%" margin={{ top: 6, right: 34, left: 34, bottom: 0 }}>
+                <PolarGrid stroke={c.grid} />
+                <PolarAngleAxis dataKey="k" tick={{ fontSize: 11.5, fill: c.ink }} />
+                <PolarRadiusAxis domain={[0, 100]} tick={false} axisLine={false} />
+                <Radar name="Class average" dataKey="cls" stroke={c.ok} fill={c.ok} fillOpacity={0.16} strokeWidth={2} dot={{ r: 3 }} isAnimationActive={false} />
+                <Radar name={m.name} dataKey="me" stroke={c.concern} fill={c.concern} fillOpacity={0.16} strokeWidth={2} dot={{ r: 3 }} isAnimationActive={false} />
+                <Legend iconType="circle" iconSize={9} wrapperStyle={{ fontSize: 12 }} />
+                <Tooltip contentStyle={tip(c)} formatter={(v, n) => [`${v} / 100`, n]} />
+              </RadarChart>
+            </ResponsiveContainer>
+          </ChartCard>
+        </div>
 
         <Bp layer="presentation" tech="Table visual" trace="AC-13 · FR-13" className="card flush">
           <div className="row" style={{ padding: '20px 22px 14px' }}>

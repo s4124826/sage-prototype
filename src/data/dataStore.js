@@ -79,6 +79,14 @@ function initialState() {
       title: 'Subscription: At-risk students — ISYS2101', body: 'Your subscribed at-risk student view was delivered to an.nguyen@university.example after the first scheduled refresh of the day.' }),
   ];
 
+  // Daily subscription emails for the past three weeks (weekdays only), so the message history has depth.
+  for (let d = 8; d <= 26; d++) {
+    const day = new Date(now - d * D).getDay();
+    if (day === 0 || day === 6) continue;
+    notifications.push(new Notification({ id: nextId('n'), lecturerId: 'L01', channel: 'email', courseId: 'ISYS2101', createdAt: now - d * D + 40 * 60e3, read: true,
+      title: 'Subscription: At-risk students — ISYS2101', body: 'Daily at-risk student list delivered after the first refresh of the day.' }));
+  }
+
   const audit = [
     new AuditEvent({ id: nextId('au'), at: now - 7 * D, actor: 'System', action: 'Dataset refresh', target: 'Version 13', detail: 'Published successfully' }),
     new AuditEvent({ id: nextId('au'), at: now - 20 * H, actor: USERS.admin.name, action: 'Upload', target: 'COSC2200 · 6 files (week 6)', detail: 'Stored as Pending validation' }),
@@ -86,6 +94,22 @@ function initialState() {
     new AuditEvent({ id: nextId('au'), at: now - 18 * H, actor: USERS.admin.name, action: 'Consolidation', target: 'COSC2200 · week 6', detail: '38 students matched, 1 unmatched record' }),
     new AuditEvent({ id: nextId('au'), at: now - 3 * H, actor: USERS.admin.name, action: 'Upload', target: 'ISYS2101 · 4 files (week 6)', detail: 'Stored as Pending validation' }),
   ];
+  // Synthetic activity for the previous two weeks, so the activity log reads like a normal fortnight.
+  const ids = COURSES.map((c) => c.id);
+  for (let d = 2; d <= 13; d++) {
+    const base = now - d * D;
+    const wd = new Date(base).getDay();
+    if (wd === 0 || wd === 6) continue;
+    const cid = ids[d % ids.length];
+    audit.push(new AuditEvent({ id: nextId('au'), at: base - 2 * H, actor: USERS.lecturer.name, action: 'Sign-in', target: USERS.lecturer.email, detail: 'Entra ID SSO with MFA' }));
+    audit.push(new AuditEvent({ id: nextId('au'), at: base - 60e3 * 50, actor: USERS.lecturer.name, action: 'Viewed student', target: `${ids[d % 2]} · 1 student`, detail: 'Opened a student page' }));
+    if (d % 3 !== 1) audit.push(new AuditEvent({ id: nextId('au'), at: base - 5 * H, actor: USERS.admin.name, action: 'Upload', target: `${cid} · ${2 + (d % 3)} files`, detail: 'Stored as Pending validation' }));
+    if (d % 3 !== 1) audit.push(new AuditEvent({ id: nextId('au'), at: base - 4 * H, actor: USERS.admin.name, action: 'Status change', target: `${cid} · ${2 + (d % 3)} files`, detail: d % 4 === 0 ? 'Pending validation → Requires correction' : 'Pending validation → Passed' }));
+    if (d % 4 === 0) audit.push(new AuditEvent({ id: nextId('au'), at: base - 3 * H, actor: USERS.admin.name, action: 'Consolidation', target: cid, detail: 'Five files combined' }));
+    if (d === 9) audit.push(new AuditEvent({ id: nextId('au'), at: base - 1 * H, actor: USERS.lecturer.name, action: 'Alert changed', target: 'ISYS2101', detail: 'Alert level set to more than 5 students' }));
+    audit.push(new AuditEvent({ id: nextId('au'), at: base + 30 * 60e3, actor: 'System', action: 'Daily email sent', target: 'ISYS2101', detail: 'Daily student list to 1 lecturer' }));
+  }
+  audit.sort((a, b) => b.at - a.at);
 
   return {
     session: null, // { user, persona }

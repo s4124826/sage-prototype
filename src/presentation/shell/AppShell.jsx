@@ -32,6 +32,7 @@ export const NAV = {
   ],
   lecturer: [
     { page: 'overview', label: 'My course', icon: LayoutDashboard, uc: 'UC-04', children: [
+      { view: 'dashboard', label: 'Dashboard', hint: 'All the key charts on one screen' },
       { view: 'week', label: 'This week', hint: 'Who may need support now' },
       { view: 'performance', label: 'Class performance', hint: 'Marks and activity over time' },
       { view: 'students', label: 'Student list', hint: 'Find, filter and sort students' },

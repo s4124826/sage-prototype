@@ -7,6 +7,11 @@ import { uploadFile, parseCsv, extensionOf } from '../../../ingestion/uploadServ
 import { COURSES, SAMPLE_FILES, CURRENT_WEEK } from '../../../data/seed.js';
 import { FileStatus } from '../../../data/models.js';
 import { navigate } from '../../router.js';
+import { StatTile, StatRow, ChartCard } from '../../charts/kit.jsx';
+import { useColors } from '../../charts/charts.jsx';
+import { Pager, usePaged } from '../../components/ui.jsx';
+import { FilesByCourse, StatusDonut, UploadsByWeek, fileCounts, qualityHistory } from './adminCharts.jsx';
+import { FileCheck2, Clock3, FileWarning, FileX2, HardDrive } from 'lucide-react';
 
 export function FileIcon({ name }) {
   const ext = extensionOf(name).slice(1);
@@ -35,6 +40,9 @@ export function Library() {
   const [lastAttempt, setLastAttempt] = useState(null);
   const [week, setWeek] = useState(CURRENT_WEEK);
   const inputRef = useRef(null);
+  const c = useColors();
+  const fc = fileCounts(s);
+  const qh = qualityHistory(s);
 
   async function doUpload(payload, meta = {}) {
     const cid = meta.courseId || courseId;
@@ -76,6 +84,7 @@ export function Library() {
   }
 
   const files = s.files.filter((f) => f.week === week).sort((a, b) => b.uploadedAt - a.uploadedAt);
+  const pagedFiles = usePaged(files, 8, String(week));
   const t = typeByKey[type];
 
   return (
@@ -85,6 +94,19 @@ export function Library() {
           <Banner kind="warn" title={`Signed in as ${user.name} — no upload permission`}>
             This account can view files but cannot upload. Switch account in Demo scenarios.
           </Banner>
+        )}
+        <StatRow bp={['Card visuals · SharePoint library status counts', 'AC-03 · AC-08', 'ingestion']}>
+          <StatTile icon={FileCheck2} label="Passed this week" value={fc.passed} unit={`of ${fc.total} files`} ring={fc.passed / fc.total} ringColor={c.good} ringCaption="passed" spark={qh.map((h) => h.uploads)} sparkColor={c.ok} sparkLabel="Uploads by week" />
+          <StatTile icon={Clock3} label="Waiting to be checked" value={fc.pending} unit="files" ring={fc.pending / fc.total} ringColor={c.ok} ringCaption="of files" />
+          <StatTile icon={FileWarning} label="Need fixing" value={fc.fix} unit="files" ring={fc.fix / fc.total} ringColor={c.concern} ringCaption="of files" />
+          <StatTile icon={FileX2} label="Not uploaded yet" value={fc.missing} unit="files" ring={fc.missing / fc.total} ringColor="#9ca3af" ringCaption="of files" note="Expected this week" />
+        </StatRow>
+        {view === 'files' && (
+          <div className="dash-row r-3">
+            <ChartCard title="Files by status" sub={`Week ${CURRENT_WEEK}, all courses`} bp={['Donut chart by [Status]', 'AC-08', 'ingestion']}><StatusDonut c={c} s={s} /></ChartCard>
+            <ChartCard title="This week’s files by course" sub="Six files per course" bp={['Stacked bar chart by [Status]', 'AC-08', 'ingestion']}><FilesByCourse c={c} s={s} /></ChartCard>
+            <ChartCard title="Files uploaded per week" sub="Includes re-uploads after a fix" bp={['Column chart · [Uploads]', 'AC-03', 'ingestion']}><UploadsByWeek c={c} s={s} /></ChartCard>
+          </div>
         )}
         {view === 'upload' && <div className="grid g-main">
           <Bp layer="ingestion" tech="SharePoint document library upload" trace="US-01 · AC-01–AC-04 · FR-01–FR-04" className="card">
@@ -191,6 +213,8 @@ export function Library() {
                 </p>
               )}
             </Bp>
+            <ChartCard title="This week’s files by course" sub="Six files per course" bp={['Stacked bar chart by [Status]', 'AC-08', 'ingestion']}><FilesByCourse c={c} s={s} /></ChartCard>
+            <ChartCard title="Files by status" sub={`Week ${CURRENT_WEEK}`} bp={['Donut chart by [Status]', 'AC-08', 'ingestion']}><StatusDonut c={c} s={s} /></ChartCard>
           </div>
         </div>}
 
@@ -208,7 +232,7 @@ export function Library() {
                 <tr><th>File</th><th>Course</th><th>Dataset</th><th className="num">Ver.</th><th className="num">Rows</th><th>Uploaded</th><th>Status</th><th><span className="sr-only">Action</span></th></tr>
               </thead>
               <tbody>
-                {files.map((f) => (
+                {pagedFiles.rows.map((f) => (
                   <tr key={f.id}>
                     <td><div className="row" style={{ gap: 8, flexWrap: 'nowrap' }}><FileIcon name={f.filename} /><span style={{ fontWeight: 600 }}>{f.filename}</span></div></td>
                     <td>{f.courseId}</td>
@@ -227,6 +251,7 @@ export function Library() {
               </tbody>
             </table>
           </div>
+          <Pager paged={pagedFiles} label="files" />
         </Bp>}
       </div>
     </AppShell>

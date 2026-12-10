@@ -2,7 +2,11 @@ import { useState } from 'react';
 import { CircleSlash, CheckCircle2, AlertTriangle, BookOpen } from 'lucide-react';
 import { AppShell, useView } from '../../shell/AppShell.jsx';
 import { Bp, RiskChip, useStore, Empty, Banner, HowTo, Pager, usePaged, fmtRisk } from '../../components/ui.jsx';
-import { RiskHistogram } from '../../charts/charts.jsx';
+import { RiskHistogram, useColors } from '../../charts/charts.jsx';
+import { StatTile, StatRow, ChartCard, SimpleBars, SimpleLine, pct } from '../../charts/kit.jsx';
+import { BandsByWeek, BandDonut, GroupProfile, ModelGauge, ActivityHeatmap } from './Dashboard.jsx';
+import { STUDENTS } from '../../../data/seed.js';
+import { Gauge, TrendingUp, Sigma, ArrowUpRight } from 'lucide-react';
 import { courseStudents, modelStatus, liveWeek, riskScoreOf } from '../../../data/measures.js';
 import { authorisedCourses, canViewCourse } from '../../../iam/accessControl.js';
 import { RiskBand } from '../../../data/models.js';
@@ -40,6 +44,21 @@ function RiskView({ courseId, view }) {
   const scored = rows.filter((r) => r.score != null);
   const list = rows.filter((r) => !band || r.band === band).sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
   const paged = usePaged(list, 5, band || 'all');
+  const c = useColors();
+  const changes = [
+    { name: 'Higher', n: rows.filter((r) => r.change != null && r.change > 0.04).length, color: c.concern },
+    { name: 'About the same', n: rows.filter((r) => r.change != null && Math.abs(r.change) <= 0.04).length, color: c.na },
+    { name: 'Lower', n: rows.filter((r) => r.change != null && r.change < -0.04).length, color: c.ok },
+  ];
+  const sc = scored.map((r) => r.score).sort((a, b) => a - b);
+  const mean = sc.length ? sc.reduce((a, b) => a + b, 0) / sc.length : null;
+  const median = sc.length ? sc[Math.floor(sc.length / 2)] : null;
+  const byWeek = [];
+  for (let w = 1; w <= week; w++) {
+    const xs = STUDENTS[courseId].map((st) => riskScoreOf(st, w)).filter((x) => x != null);
+    const flagged = STUDENTS[courseId].filter((st) => s.criteria.meets(riskScoreOf(st, w)));
+    if (xs.length) byWeek.push({ name: `Wk ${w}`, avg: Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 100), top: Math.round(Math.max(...xs) * 100), flagged: flagged.length });
+  }
 
   if (!scored.length) {
     return (
@@ -82,6 +101,14 @@ function RiskView({ courseId, view }) {
           </button>
         ))}
       </Bp>
+
+      <div className="dash-row r-3">
+        <ChartCard title="Flagged students, week by week" sub="Review suggested and Monitor after each update" bp={['Stacked column chart by [Risk band]', 'AC-19 · AC-22']}><BandsByWeek courseId={courseId} c={c} /></ChartCard>
+        <ChartCard title="Change since last week" sub="Students whose chance went up, down or stayed the same" bp={['Column chart · DAX [Score change]', 'AC-20']}>
+          <SimpleBars c={c} data={changes} bars={[{ key: 'n', label: 'Students', color: c.na }]} colorBy={(d) => d.color} height={230} />
+        </ChartCard>
+        <ChartCard title="This week’s results" sub={`${scored.length} of ${rows.length} students have a result`} bp={['Donut chart by [Risk band]', 'AC-19 · AC-21']}><BandDonut rows={rows} c={c} /></ChartCard>
+      </div>
 
       <Bp layer="presentation" tech="Table visual with data bars, drillthrough" trace="AC-19 · AC-20 · FR-19 · FR-20 · TC-05-02 · TC-05-03" className="card flush">
         <div className="row" style={{ padding: '20px 22px 14px' }}>
@@ -136,7 +163,13 @@ function RiskView({ courseId, view }) {
 
       </>}
 
-      {view === 'spread' && (
+      {view === 'spread' && (<>
+        <StatRow bp={['Card visuals · DAX statistics on [Risk score]', 'AC-19']}>
+          <StatTile icon={Sigma} label="Average chance" value={pct(mean)} note="Across the whole class" ring={mean} ringColor={c.ok} ringCaption="average" spark={byWeek.map((b) => b.avg)} sparkColor={c.ok} />
+          <StatTile icon={Gauge} label="Middle student" value={pct(median)} note="Half the class is below this" ring={median} ringColor={c.ok} ringCaption="median" />
+          <StatTile icon={ArrowUpRight} label="Highest chance" value={pct(sc[sc.length - 1])} note={rows.find((r) => r.score === sc[sc.length - 1])?.name} ring={sc[sc.length - 1]} ringColor={c.concern} ringCaption="highest" spark={byWeek.map((b) => b.top)} sparkColor={c.concern} />
+          <StatTile icon={TrendingUp} label={`At or above ${pct(s.criteria.monitorThreshold)}`} value={scored.filter((r) => r.score >= s.criteria.monitorThreshold).length} unit="students" ring={scored.filter((r) => r.score >= s.criteria.monitorThreshold).length / scored.length} ringColor={c.watch} ringCaption="of class" />
+        </StatRow>
         <div className="grid g-main" style={{ alignItems: 'start' }}>
           <Bp layer="presentation" tech="Column chart with constant lines from criteria parameters" trace="AC-19 · NFR-26" className="card">
             <div className="card-head"><div><h2 className="card-title">Students by chance of needing support</h2><p className="card-sub">Each bar counts the students in that range</p></div></div>
@@ -153,7 +186,15 @@ function RiskView({ courseId, view }) {
             <div className="meta">Model {model.version} · week {week}</div>
           </div>
         </div>
-      )}
+        <div className="dash-row r-3">
+          <ChartCard title="Average and highest chance, week by week" sub="Percent, for the whole class" bp={['Line chart · DAX [Average score], [Max score]', 'AC-19 · AC-20']}>
+            <SimpleLine c={c} data={byWeek} lines={[{ key: 'top', label: 'Highest', color: c.concern }, { key: 'avg', label: 'Average', color: c.ok }]} domain={[0, 100]} valueFmt={(v) => `${v}%`} height={220} />
+          </ChartCard>
+          <ChartCard title="Flagged students vs rest of class" sub="Each axis scored 0–100, higher is better" bp={['Radar chart (custom visual)', 'AC-13 · AC-14']}><GroupProfile rows={rows} c={c} /></ChartCard>
+          <ChartCard title="Prediction model reliability" sub="Checked against the agreed targets" bp={['Gauge visual from model card', 'NFR-19 · AF-05.4']}><ModelGauge c={c} /></ChartCard>
+        </div>
+        <ChartCard title="Online activity by week: highest-risk students" sub="Actions per week. Darker = more active; “–” = no data received" bp={['Matrix visual with conditional formatting', 'AC-14 · AC-17']}><ActivityHeatmap rows={rows} courseId={courseId} /></ChartCard>
+      </>)}
     </>
   );
 }
