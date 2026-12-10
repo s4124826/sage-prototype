@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Lock, Search, CircleSlash, PartyPopper, ArrowRight, Users, Filter } from 'lucide-react';
-import { AppShell } from '../../shell/AppShell.jsx';
+import { AppShell, useView } from '../../shell/AppShell.jsx';
 import { Bp, RiskChip, useStore, Empty, Delta, HowTo, Pager, usePaged, activityWords, fmtNum, fmtPct, fmtAgo } from '../../components/ui.jsx';
 import { TrendChart, INDICATORS } from '../../charts/charts.jsx';
 import { courseKpis, courseStudents, weeklyTrend, weeklyBrief, liveWeek, modelStatus } from '../../../data/measures.js';
@@ -77,20 +77,26 @@ export function Overview() {
   const mine = authorisedCourses(user);
   const courseId = params.course || mine[0].id;
   const allowed = canViewCourse(user, courseId);
-  const setCourse = (id) => navigate('overview', { course: id });
+  const view = useView('overview');
+  const setCourse = (id) => navigate('overview', { course: id, view });
+  const head = {
+    week: [`Hello, ${user.name}`, 'Who may need your support this week', ['Choose your course', 'Check the students listed', 'Click “View” to see why']],
+    performance: ['Class performance', 'Marks, work handed in and online activity, compared week by week', ['Choose your course', 'Read the three numbers', 'Use “Show” to change the chart']],
+    students: ['Student list', 'Every student in the course. Find, filter and sort.', ['Type a name to find a student', 'Use “Show” and “Sort by”', 'Click “View” for details']],
+  }[view];
 
   return (
-    <AppShell title={`Hello, ${user.name}`} crumbs="Here is how your class is doing this week.">
+    <AppShell title={head[0]} crumbs={head[1]}>
       <div className="stack">
-        <HowTo id="overview" steps={['Choose your course', 'Check the students who may need support', 'Click “View” to see why']} />
+        <HowTo id={`overview-${view}`} steps={head[2]} />
         <CourseSlicer courseId={courseId} onSelect={setCourse} />
-        {allowed ? <CourseView key={courseId} courseId={courseId} initialFilter={params.filter} /> : <AccessDenied courseId={courseId} onBack={() => setCourse(mine[0].id)} />}
+        {allowed ? <CourseView key={`${courseId}-${view}`} courseId={courseId} view={view} initialFilter={params.filter} /> : <AccessDenied courseId={courseId} onBack={() => setCourse(mine[0].id)} />}
       </div>
     </AppShell>
   );
 }
 
-function CourseView({ courseId, initialFilter }) {
+function CourseView({ courseId, view, initialFilter }) {
   const s = useStore();
   const [indicator, setIndicator] = useState('lms');
   const [query, setQuery] = useState('');
@@ -113,12 +119,12 @@ function CourseView({ courseId, initialFilter }) {
   const paged = usePaged(filtered, 5, `${show}|${query}|${sortBy}`);
   const filtersOn = show !== 'all' || query;
   const clear = () => { setShow('all'); setQuery(''); };
-  const seeAll = () => { setShow('review'); setSortBy('status'); document.getElementById('student-table')?.scrollIntoView({ behavior: 'smooth' }); };
+  const seeAll = () => navigate('overview', { course: courseId, view: 'students', filter: 'atrisk' });
   const open = (id) => navigate('student', { course: courseId, id });
 
   return (
     <>
-      {/* 1 · The one thing to act on */}
+      {view === 'week' && <>
       <div className="grid g-main" style={{ alignItems: 'start' }}>
         <Bp layer="presentation" tech="Card + table visual filtered by [Meets agreed criteria]" trace="AC-22–AC-25 · FR-22–FR-25 (merged into UC-04)" note="Neutral wording (‘may need support’, ‘Review suggested’) — the list prompts a conversation, not a judgement." className="card kpi-accent-card">
           {noResults ? (
@@ -161,8 +167,13 @@ function CourseView({ courseId, initialFilter }) {
         </Bp>
       </div>
 
-      {/* 2 · How the class is doing */}
-      <div className="section-head"><div><h2 className="section-title">How the class is doing</h2><p>{course.name} · compared with last week</p></div></div>
+      <div className="row" style={{ gap: 10 }}>
+        <button className="btn" onClick={() => navigate('overview', { course: courseId, view: 'students' })}>See all {k.students} students <ArrowRight size={15} aria-hidden /></button>
+        <button className="btn ghost" onClick={() => navigate('overview', { course: courseId, view: 'performance' })}>See class performance</button>
+      </div>
+      </>}
+
+      {view === 'performance' && <>
       <div className="grid g-3">
         <Bp layer="presentation" tech="Card visual · DAX [Average mark]" trace="AC-13 · FR-13" className="card kpi">
           <span className="kpi-label">Average mark</span>
@@ -198,7 +209,9 @@ function CourseView({ courseId, initialFilter }) {
         {trend.some((t) => t.lmsMissing) && indicator === 'lms' && <p className="footnote">Striped week = no data was received for that week.</p>}
       </Bp>
 
-      {/* 3 · Every student */}
+      </>}
+
+      {view === 'students' && <>
       <Bp id="student-table" layer="presentation" tech="Table visual + slicers + sort, drillthrough to student page" trace="AC-15 · AC-16 · FR-15 · FR-16 · TC-04-04" className="card flush">
         <div style={{ padding: '20px 22px 16px', display: 'grid', gap: 14 }}>
           <div className="row">
@@ -266,6 +279,7 @@ function CourseView({ courseId, initialFilter }) {
           <span><RiskChip band={RiskBand.UNAVAILABLE} compact /> not enough data yet</span>
         </div>
       </Bp>
+      </>}
       <p className="footnote">SAGE only highlights patterns. You decide what to do; it never contacts students.</p>
     </>
   );

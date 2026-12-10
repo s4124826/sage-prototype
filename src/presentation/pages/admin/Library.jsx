@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { UploadCloud, Download, FileText, ArrowRight, RotateCcw, FolderOpen, Info } from 'lucide-react';
-import { AppShell } from '../../shell/AppShell.jsx';
+import { AppShell, useView } from '../../shell/AppShell.jsx';
 import { Bp, Banner, FileStatusChip, useStore, fmtAgo } from '../../components/ui.jsx';
 import { DATASET_TYPES, typeByKey, templateCsv, ACCEPTED_EXTENSIONS } from '../../../ingestion/datasetTypes.js';
 import { uploadFile, parseCsv, extensionOf } from '../../../ingestion/uploadService.js';
@@ -28,6 +28,7 @@ export function Library() {
   const user = s.session.user;
   const [courseId, setCourseId] = useState('ISYS2101');
   const [type, setType] = useState('lms_activity');
+  const view = useView('library');
   const [over, setOver] = useState(false);
   const [progress, setProgress] = useState(null);
   const [result, setResult] = useState(null); // { ok, file } | { error }
@@ -78,14 +79,14 @@ export function Library() {
   const t = typeByKey[type];
 
   return (
-    <AppShell title="Upload data" crumbs="Add this week’s exports. Every file is checked before lecturers can see it.">
+    <AppShell title={view === 'files' ? 'Uploaded files' : 'New upload'} crumbs={view === 'files' ? 'Every file in the SAGE library and its check status' : 'Add this week’s exports. Every file is checked before lecturers can see it.'}>
       <div className="stack">
         {user.canUpload === false && (
           <Banner kind="warn" title={`Signed in as ${user.name} — no upload permission`}>
             This account can view files but cannot upload. Switch account in Demo scenarios.
           </Banner>
         )}
-        <div className="grid g-main">
+        {view === 'upload' && <div className="grid g-main">
           <Bp layer="ingestion" tech="SharePoint document library upload" trace="US-01 · AC-01–AC-04 · FR-01–FR-04" className="card">
             <div className="card-head">
               <div>
@@ -191,9 +192,9 @@ export function Library() {
               )}
             </Bp>
           </div>
-        </div>
+        </div>}
 
-        <Bp layer="ingestion" tech="SharePoint library view + Status column" trace="FR-03 · AC-08" className="card flush">
+        {view === 'files' && <Bp layer="ingestion" tech="SharePoint library view + Status column" trace="FR-03 · AC-08" className="card flush">
           <div className="row" style={{ padding: '18px 22px 12px' }}>
             <h2 className="card-title">Uploaded files</h2>
             <span className="spacer" />
@@ -226,7 +227,7 @@ export function Library() {
               </tbody>
             </table>
           </div>
-        </Bp>
+        </Bp>}
       </div>
     </AppShell>
   );

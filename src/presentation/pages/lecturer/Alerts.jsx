@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { BellRing, Mail, Save, Trash2, Info, ArrowRight, Bell } from 'lucide-react';
-import { AppShell } from '../../shell/AppShell.jsx';
+import { AppShell, useView } from '../../shell/AppShell.jsx';
 import { Bp, Switch, Sparkline, useStore, Empty, HowTo, fmtRisk, fmtAgo, fmtDateTime } from '../../components/ui.jsx';
 import { CourseBar, AccessDenied } from './Overview.jsx';
 import { atRiskHistory, atRiskStudents, courseKpis } from '../../../data/measures.js';
@@ -16,18 +16,24 @@ export function Alerts() {
   const mine = authorisedCourses(s.session.user);
   const courseId = params.course || mine[0].id;
   const allowed = canViewCourse(s.session.user, courseId);
+  const view = useView('alerts');
+  const head = {
+    alert: ['My alert', 'Get a message when more students need your support, so you don’t have to keep checking'],
+    email: ['Daily email', 'Receive the list of students who may need support in your inbox'],
+    inbox: ['Messages', 'Alerts and emails SAGE has sent you'],
+  }[view];
   return (
-    <AppShell title="Alerts" crumbs="Get a message when more students need your support, so you don’t have to keep checking">
+    <AppShell title={head[0]} crumbs={head[1]}>
       <div className="stack">
-        <HowTo id="alerts" steps={['Pick a number of students', 'Choose how often and where', 'Click “Save”']} />
-        <CourseBar courseId={courseId} onSelect={(id) => navigate('alerts', { course: id })} allowed={allowed} />
-        {allowed ? <AlertsView key={courseId} courseId={courseId} previewId={params.preview} /> : <AccessDenied courseId={courseId} onBack={() => navigate('alerts', { course: mine[0].id })} />}
+        {view === 'alert' && <HowTo id="alerts" steps={['Pick a number of students', 'Choose how often and where', 'Click “Save”']} />}
+        <CourseBar courseId={courseId} onSelect={(id) => navigate('alerts', { course: id, view })} allowed={allowed} />
+        {allowed ? <AlertsView key={`${courseId}-${view}`} courseId={courseId} previewId={params.preview} view={view} /> : <AccessDenied courseId={courseId} onBack={() => navigate('alerts', { course: mine[0].id })} />}
       </div>
     </AppShell>
   );
 }
 
-function AlertsView({ courseId, previewId }) {
+function AlertsView({ courseId, previewId, view }) {
   const s = useStore();
   const user = s.session.user;
   const course = COURSES.find((c) => c.id === courseId);
@@ -73,10 +79,58 @@ function AlertsView({ courseId, previewId }) {
     store.toast(on ? 'success' : 'info', on ? 'Daily email on' : 'Daily email off', on ? 'You will get the list after each day’s first update.' : `No more daily emails for ${courseId}.`);
   };
 
+  const latestEmail = notes.find((x) => x.channel === 'email');
+
+  if (view === 'email') {
+    return (
+      <div className="grid g-2" style={{ alignItems: 'start' }}>
+        <Bp layer="presentation" tech="Power BI email subscription (after data refresh)" trace="AC-28 · AC-29 · FR-28 · FR-29 · TC-07-03" className="card">
+          <div className="row" style={{ flexWrap: 'nowrap', gap: 14 }}>
+            <Mail size={20} aria-hidden className="muted" style={{ flex: 'none' }} />
+            <div style={{ flex: 1 }}>
+              <h2 className="card-title">Daily email</h2>
+              <p className="card-sub">The list of students who may need support, sent to {user.email} after each day’s first update.</p>
+            </div>
+            <Switch checked={!!sub?.active} onChange={toggleSub} label={<span className="sr-only">Daily email for {courseId}</span>} />
+          </div>
+        </Bp>
+        <div className="card">
+          <div className="card-head"><div><h2 className="card-title">What the email looks like</h2><p className="card-sub">{latestEmail ? `Last sent ${fmtAgo(latestEmail.createdAt)}` : 'Example'}</p></div></div>
+          <EmailPreview courseId={courseId} note={latestEmail || { channel: 'email', createdAt: Date.now(), payload: null }} user={user} />
+        </div>
+      </div>
+    );
+  }
+
+  if (view === 'inbox') {
+    return (
+      <Bp layer="presentation" tech="Power BI Notification centre + email rendering" trace="AC-27 · AC-28 · AC-29" className="grid g-main" style={{ alignItems: 'start' }}>
+        <div className="card">
+          <div className="card-head"><Bell size={18} aria-hidden /><h2 className="card-title">Messages for {courseId}</h2></div>
+          {notes.length === 0 ? (
+            <Empty icon={Bell} title="Nothing yet">Alerts and emails appear here after the data is updated.</Empty>
+          ) : notes.map((x) => (
+            <button key={x.id} className="list-row" onClick={() => navigate('alerts', { course: courseId, view: 'inbox', preview: x.id })} aria-pressed={preview?.id === x.id} style={preview?.id === x.id ? { background: 'var(--surface-2)' } : null}>
+              {x.channel === 'alert' ? <BellRing size={16} aria-hidden style={{ color: 'var(--concern-text)', flex: 'none' }} /> : <Mail size={16} aria-hidden className="muted" style={{ flex: 'none' }} />}
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <div style={{ fontWeight: 600, fontSize: 14 }}>{x.channel === 'alert' ? `Alert: number rose to ${x.payload?.count}` : 'Daily email'}</div>
+                <div className="small muted">{fmtDateTime(x.createdAt)}</div>
+              </div>
+            </button>
+          ))}
+        </div>
+        {preview && (
+          <div className="card" style={{ position: 'sticky', top: 90 }}>
+            <div className="card-head"><h2 className="card-title">Preview</h2></div>
+            <EmailPreview courseId={courseId} note={preview} user={user} />
+          </div>
+        )}
+      </Bp>
+    );
+  }
+
   return (
-    <div className="grid g-main" style={{ alignItems: 'start' }}>
-      <div className="stack">
-        {/* Current count */}
+    <div className="stack" style={{ maxWidth: 880 }}>
         <Bp layer="presentation" tech="Pinned dashboard card · DAX [At-risk count]" trace="US-07 · AC-26 · FR-26" note="Power BI data alerts can only be set on card, KPI and gauge tiles pinned to a dashboard — so the alert lives on this card." className="card">
           <div className="card-head">
             <h2 className="card-title" style={{ flex: 1 }}>Students who may need support now</h2>
@@ -100,10 +154,9 @@ function AlertsView({ courseId, previewId }) {
               </div>
             </div>
           )}
-          <button className="btn sm" style={{ marginTop: 16 }} onClick={() => navigate('overview', { course: courseId, filter: 'atrisk' })}>See these students <ArrowRight size={14} aria-hidden /></button>
+          <button className="btn sm" style={{ marginTop: 16 }} onClick={() => navigate('overview', { course: courseId, view: 'students', filter: 'atrisk' })}>See these students <ArrowRight size={14} aria-hidden /></button>
         </Bp>
 
-        {/* Alert settings */}
         <Bp layer="presentation" tech="Power BI data alert (Manage alerts pane)" trace="AC-26 · AC-27 · FR-26 · FR-27 · TC-07-01 · TC-07-02 · C-07" note="The personal threshold never changes the agreed risk criteria, which only administrators control." className="card">
           <div className="card-head">
             <div style={{ flex: 1 }}>
@@ -139,41 +192,6 @@ function AlertsView({ courseId, previewId }) {
           </div>
         </Bp>
 
-        {/* Subscription */}
-        <Bp layer="presentation" tech="Power BI email subscription (after data refresh)" trace="AC-28 · AC-29 · FR-28 · FR-29 · TC-07-03" className="card">
-          <div className="row" style={{ flexWrap: 'nowrap', gap: 14 }}>
-            <Mail size={20} aria-hidden className="muted" style={{ flex: 'none' }} />
-            <div style={{ flex: 1 }}>
-              <h2 className="card-title">Daily email</h2>
-              <p className="card-sub">The list of students who may need support, sent to {user.email} after each day’s first update.</p>
-            </div>
-            <Switch checked={!!sub?.active} onChange={toggleSub} label={<span className="sr-only">Daily email for {courseId}</span>} />
-          </div>
-        </Bp>
-      </div>
-
-      {/* History + preview */}
-      <Bp layer="presentation" tech="Power BI Notification centre + email rendering" trace="AC-27 · AC-28 · AC-29" className="card" style={{ position: 'sticky', top: 90 }}>
-        <div className="card-head"><Bell size={18} aria-hidden /><h2 className="card-title">Recent</h2></div>
-        {notes.length === 0 ? (
-          <Empty icon={Bell} title="Nothing yet">Alerts and emails appear here after the data is updated.</Empty>
-        ) : (
-          <>
-            <div style={{ marginBottom: 14 }}>
-              {notes.slice(0, 4).map((x) => (
-                <button key={x.id} className="list-row" onClick={() => navigate('alerts', { course: courseId, preview: x.id })} aria-pressed={preview?.id === x.id} style={preview?.id === x.id ? { background: 'var(--surface-2)' } : null}>
-                  {x.channel === 'alert' ? <BellRing size={16} aria-hidden style={{ color: 'var(--concern-text)', flex: 'none' }} /> : <Mail size={16} aria-hidden className="muted" style={{ flex: 'none' }} />}
-                  <div style={{ minWidth: 0, flex: 1 }}>
-                    <div style={{ fontWeight: 600, fontSize: 13.5 }}>{x.channel === 'alert' ? `Count rose to ${x.payload?.count}` : 'Daily email'}</div>
-                    <div className="small muted">{fmtAgo(x.createdAt)}</div>
-                  </div>
-                </button>
-              ))}
-            </div>
-            {preview && <EmailPreview courseId={courseId} note={preview} user={user} />}
-          </>
-        )}
-      </Bp>
     </div>
   );
 }
@@ -198,7 +216,7 @@ function EmailPreview({ courseId, note, user }) {
             {list.length > 4 && <div className="small muted">+ {list.length - 4} more</div>}
           </>
         )}
-        <button className="btn primary sm" style={{ marginTop: 12 }} onClick={() => navigate('overview', { course: courseId, filter: 'atrisk' })}>Open in SAGE</button>
+        <button className="btn primary sm" style={{ marginTop: 12 }} onClick={() => navigate('overview', { course: courseId, view: 'students', filter: 'atrisk' })}>Open in SAGE</button>
       </div>
     </div>
   );

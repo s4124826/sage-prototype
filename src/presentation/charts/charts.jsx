@@ -111,19 +111,19 @@ export function SignalTimeline({ data, classLms }) {
 /** Distribution of risk scores with the agreed thresholds drawn as reference lines. */
 export function RiskHistogram({ scores, review, monitor }) {
   const c = useColors();
-  const bins = Array.from({ length: 10 }, (_, i) => ({ from: i / 10, label: `${(i / 10).toFixed(1)}`, n: 0 }));
+  const bins = Array.from({ length: 10 }, (_, i) => ({ from: i / 10, label: `${i * 10}%`, n: 0 }));
   scores.forEach((s) => { bins[Math.min(9, Math.floor(s * 10))].n++; });
   const fill = (b) => (b.from + 0.05 >= review ? c.concern : b.from + 0.05 >= monitor ? c.watch : c.na);
   return (
-    <div role="img" aria-label={`Risk score distribution: ${bins.map((b) => `${b.label}–${(b.from + 0.1).toFixed(1)}: ${b.n}`).join(', ')}`}>
+    <div role="img" aria-label={`Risk score distribution: ${bins.map((b) => `${b.label} to ${Math.round((b.from + 0.1) * 100)}%: ${b.n} students`).join(', ')}`}>
       <ResponsiveContainer width="100%" height={220}>
         <BarChart data={bins} margin={{ top: 18, right: 8, bottom: 0, left: -22 }}>
           <CartesianGrid vertical={false} stroke={c.grid} />
           <XAxis dataKey="label" tickLine={false} axisLine={{ stroke: c.line }} tick={{ fill: c.muted, fontSize: 11 }} />
           <YAxis allowDecimals={false} tickLine={false} axisLine={false} tick={{ fill: c.muted, fontSize: 11 }} />
-          <Tooltip contentStyle={tooltipStyle(c)} formatter={(v) => [`${v} students`, 'Count']} labelFormatter={(l) => `Score ${l}–${(+l + 0.1).toFixed(1)}`} />
-          <ReferenceLine x={monitor.toFixed(1)} stroke={c.watch} strokeDasharray="4 3" label={{ value: `Monitor ${monitor.toFixed(2)}`, position: 'top', fontSize: 10.5, fill: c.muted }} />
-          <ReferenceLine x={review.toFixed(1)} stroke={c.concern} strokeDasharray="4 3" label={{ value: `Review ${review.toFixed(2)}`, position: 'top', fontSize: 10.5, fill: c.muted }} />
+          <Tooltip contentStyle={tooltipStyle(c)} formatter={(v) => [`${v} students`, 'Count']} labelFormatter={(l) => `${l} to ${parseInt(l, 10) + 10}%`} />
+          <ReferenceLine x={`${Math.round(monitor * 10) * 10}%`} stroke={c.watch} strokeDasharray="4 3" label={{ value: `Monitor ${Math.round(monitor * 100)}%`, position: 'top', fontSize: 10.5, fill: c.muted }} />
+          <ReferenceLine x={`${Math.round(review * 10) * 10}%`} stroke={c.concern} strokeDasharray="4 3" label={{ value: `Review ${Math.round(review * 100)}%`, position: 'top', fontSize: 10.5, fill: c.muted }} />
           <Bar dataKey="n" radius={[5, 5, 0, 0]}>
             {bins.map((b, i) => <Cell key={i} fill={fill(b)} />)}
             <LabelList dataKey="n" position="top" fontSize={11} fill={c.muted} formatter={(v) => (v ? v : '')} />

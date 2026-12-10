@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { CircleSlash, CheckCircle2, AlertTriangle, BookOpen, ChevronDown } from 'lucide-react';
-import { AppShell } from '../../shell/AppShell.jsx';
+import { CircleSlash, CheckCircle2, AlertTriangle, BookOpen } from 'lucide-react';
+import { AppShell, useView } from '../../shell/AppShell.jsx';
 import { Bp, RiskChip, useStore, Empty, Banner, HowTo, Pager, usePaged, fmtRisk } from '../../components/ui.jsx';
 import { RiskHistogram } from '../../charts/charts.jsx';
 import { courseStudents, modelStatus, liveWeek, riskScoreOf } from '../../../data/measures.js';
@@ -16,18 +16,19 @@ export function RiskReview() {
   const mine = authorisedCourses(s.session.user);
   const courseId = params.course || mine[0].id;
   const allowed = canViewCourse(s.session.user, courseId);
+  const view = useView('risk');
   return (
-    <AppShell title="Risk check" crumbs="An estimate of which students may need support, from the university’s prediction model">
+    <AppShell title={view === 'spread' ? 'How results are spread' : 'Risk groups'} crumbs={view === 'spread' ? 'See the whole class at once, compared with the agreed thresholds' : 'An estimate of which students may need support, from the university’s prediction model'}>
       <div className="stack">
-        <HowTo id="risk" steps={['Click a group to see those students', 'Higher % = more likely to need support', 'Click “View” for the reasons']} />
-        <CourseBar courseId={courseId} onSelect={(id) => navigate('risk', { course: id })} allowed={allowed} />
-        {allowed ? <RiskView key={courseId} courseId={courseId} /> : <AccessDenied courseId={courseId} onBack={() => navigate('risk', { course: mine[0].id })} />}
+        {view === 'groups' && <HowTo id="risk" steps={['Click a group to see those students', 'Higher % = more likely to need support', 'Click “View” for the reasons']} />}
+        <CourseBar courseId={courseId} onSelect={(id) => navigate('risk', { course: id, view })} allowed={allowed} />
+        {allowed ? <RiskView key={`${courseId}-${view}`} courseId={courseId} view={view} /> : <AccessDenied courseId={courseId} onBack={() => navigate('risk', { course: mine[0].id })} />}
       </div>
     </AppShell>
   );
 }
 
-function RiskView({ courseId }) {
+function RiskView({ courseId, view }) {
   const s = useStore();
   const [band, setBand] = useState(null);
   const model = modelStatus();
@@ -71,6 +72,7 @@ function RiskView({ courseId }) {
         </Banner>
       )}
 
+      {view === 'groups' && <>
       <Bp layer="presentation" tech="Slicer by risk band (card buttons)" trace="AC-19 · AC-21" className="grid g-4" role="group" aria-label="Filter by result">
         {GROUPS.map((g) => (
           <button key={g.band} className={`card group-card ${band === g.band ? 'on' : ''}`} aria-pressed={band === g.band} onClick={() => setBand(band === g.band ? null : g.band)}>
@@ -132,13 +134,26 @@ function RiskView({ courseId }) {
         <span>The percentage is an estimate, not a grade. Students are grouped using thresholds agreed by the university ({fmtRisk(s.criteria.reviewThreshold)} and above = Review suggested, {fmtRisk(s.criteria.monitorThreshold)} and above = Monitor).</span>
       </div>
 
-      <details className="card more">
-        <summary><ChevronDown size={16} aria-hidden /> More detail: how results are spread across the class</summary>
-        <Bp layer="presentation" tech="Column chart with constant lines from criteria parameters" trace="AC-19 · NFR-26" style={{ marginTop: 12 }}>
-          <RiskHistogram scores={scored.map((r) => r.score)} review={s.criteria.reviewThreshold} monitor={s.criteria.monitorThreshold} />
-          <p className="footnote">Each bar counts students in that range. Dashed lines are the agreed thresholds. Model {model.version}.</p>
-        </Bp>
-      </details>
+      </>}
+
+      {view === 'spread' && (
+        <div className="grid g-main" style={{ alignItems: 'start' }}>
+          <Bp layer="presentation" tech="Column chart with constant lines from criteria parameters" trace="AC-19 · NFR-26" className="card">
+            <div className="card-head"><div><h2 className="card-title">Students by chance of needing support</h2><p className="card-sub">Each bar counts the students in that range</p></div></div>
+            <RiskHistogram scores={scored.map((r) => r.score)} review={s.criteria.reviewThreshold} monitor={s.criteria.monitorThreshold} />
+          </Bp>
+          <div className="card brief">
+            <h3>How to read this</h3>
+            <ol>
+              <li><span>Most students should sit on the <strong>left</strong> (low chance).</span></li>
+              <li><span>Bars right of the <strong>{fmtRisk(s.criteria.monitorThreshold)}</strong> line are “Monitor”.</span></li>
+              <li><span>Bars right of the <strong>{fmtRisk(s.criteria.reviewThreshold)}</strong> line are “Review suggested”.</span></li>
+            </ol>
+            <button className="btn" style={{ marginTop: 14 }} onClick={() => navigate('risk', { course: courseId, view: 'groups' })}>See the students in each group</button>
+            <div className="meta">Model {model.version} · week {week}</div>
+          </div>
+        </div>
+      )}
     </>
   );
 }

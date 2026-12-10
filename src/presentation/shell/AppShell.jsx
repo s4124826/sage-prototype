@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   Workflow, UploadCloud, ShieldCheck, SlidersHorizontal, Layers, LayoutDashboard, Activity, BellRing, Bell,
-  LogOut, Sun, Moon, Contrast, Keyboard, FlaskConical, RotateCcw, Mail, AlertTriangle, CheckCircle2, Info, XCircle, Lock,
+  LogOut, ChevronRight, Sun, Moon, Contrast, Keyboard, FlaskConical, RotateCcw, Mail, AlertTriangle, CheckCircle2, Info, XCircle, Lock,
 } from 'lucide-react';
 import { store } from '../../data/dataStore.js';
 import { authService, authorisedCourses } from '../../iam/accessControl.js';
@@ -10,20 +10,52 @@ import { navigate, useRoute } from '../router.js';
 import { BrandMark } from './BrandMark.jsx';
 import { COURSES, USERS } from '../../data/seed.js';
 
+// Sections and their sub-pages. Hovering a section shows its sub-pages; each opens a separate view.
 export const NAV = {
   admin: [
-    { page: 'pipeline', label: 'Weekly progress', icon: Workflow, uc: 'UC-03', title: 'Data pipeline' },
-    { page: 'library', label: 'Upload data', icon: UploadCloud, uc: 'UC-01', title: 'Upload student data' },
-    { page: 'validation', label: 'Check data', icon: ShieldCheck, uc: 'UC-02', title: 'Validate student data quality' },
-    { page: 'governance', label: 'Settings', icon: SlidersHorizontal, uc: 'Admin', title: 'Risk criteria, model & audit' },
-    { page: 'architecture', label: 'Architecture', icon: Layers, uc: 'A2', title: 'SAGE layered architecture' },
+    { page: 'pipeline', label: 'Weekly progress', icon: Workflow, uc: 'UC-03', children: [
+      { view: 'progress', label: 'Progress by course', hint: 'Where each course is this week' },
+      { view: 'combine', label: 'Combine files', hint: 'Join the five checked files' },
+      { view: 'publish', label: 'Publish update', hint: 'Send data to lecturers' },
+    ] },
+    { page: 'library', label: 'Upload data', icon: UploadCloud, uc: 'UC-01', children: [
+      { view: 'upload', label: 'New upload', hint: 'Add this week’s exports' },
+      { view: 'files', label: 'Uploaded files', hint: 'All files and their status' },
+    ] },
+    { page: 'validation', label: 'Check data', icon: ShieldCheck, uc: 'UC-02' },
+    { page: 'governance', label: 'Settings', icon: SlidersHorizontal, uc: 'Admin', children: [
+      { view: 'criteria', label: 'Risk thresholds', hint: 'When a student is flagged' },
+      { view: 'model', label: 'Prediction model', hint: 'Quality of the risk model' },
+      { view: 'audit', label: 'Activity log', hint: 'Who changed what, and when' },
+    ] },
+    { page: 'architecture', label: 'Architecture', icon: Layers, uc: 'A2' },
   ],
   lecturer: [
-    { page: 'overview', label: 'My course', icon: LayoutDashboard, uc: 'UC-04', title: 'Academic performance & engagement' },
-    { page: 'risk', label: 'Risk check', icon: Activity, uc: 'UC-05', title: 'Predictive risk assessment' },
-    { page: 'alerts', label: 'Alerts', icon: BellRing, uc: 'UC-06', title: 'Risk alerts & notifications' },
+    { page: 'overview', label: 'My course', icon: LayoutDashboard, uc: 'UC-04', children: [
+      { view: 'week', label: 'This week', hint: 'Who may need support now' },
+      { view: 'performance', label: 'Class performance', hint: 'Marks and activity over time' },
+      { view: 'students', label: 'Student list', hint: 'Find, filter and sort students' },
+    ] },
+    { page: 'risk', label: 'Risk check', icon: Activity, uc: 'UC-05', children: [
+      { view: 'groups', label: 'Risk groups', hint: 'Students by result' },
+      { view: 'spread', label: 'How results are spread', hint: 'The whole class at a glance' },
+    ] },
+    { page: 'alerts', label: 'Alerts', icon: BellRing, uc: 'UC-06', children: [
+      { view: 'alert', label: 'My alert', hint: 'Get told when numbers go up' },
+      { view: 'email', label: 'Daily email', hint: 'The student list in your inbox' },
+      { view: 'inbox', label: 'Messages', hint: 'Alerts and emails you received' },
+    ] },
   ],
 };
+
+/** The sub-page currently shown for a section (first child by default). */
+export function useView(page) {
+  const { params } = useRoute();
+  const role = store.state.session?.user.role;
+  const item = role && NAV[role].find((n) => n.page === page);
+  const kids = item?.children || [];
+  return kids.some((c) => c.view === params.view) ? params.view : kids[0]?.view;
+}
 
 const THEMES = [
   { key: 'light', label: 'Light', icon: Sun },
@@ -33,7 +65,7 @@ const THEMES = [
 
 export function AppShell({ children, title, crumbs, actions }) {
   const s = useStore();
-  const { page } = useRoute();
+  const { page, params } = useRoute();
   const user = s.session.user;
   const nav = NAV[user.role];
   const [notifOpen, setNotifOpen] = useState(false);
@@ -73,13 +105,39 @@ export function AppShell({ children, title, crumbs, actions }) {
           </div>
         </a>
         <div className="nav">
-          {nav.map((n) => (
-            <button key={n.page} className="nav-item" aria-current={page === n.page || (page === 'student' && n.page === 'overview') ? 'page' : undefined} onClick={() => navigate(n.page)}>
-              <n.icon size={18} aria-hidden />
-              <span>{n.label}</span>
-              {s.blueprint && <span className="uc">{n.uc}</span>}
-            </button>
-          ))}
+          {nav.map((n) => {
+            const active = page === n.page || (page === 'student' && n.page === 'overview');
+            const go = (view) => navigate(n.page, { course: params.course, view });
+            const current = active && (n.children?.some((c) => c.view === params.view) ? params.view : n.children?.[0].view);
+            return (
+              <div key={n.page} className={`nav-group ${active ? 'open' : ''}`}>
+                <button className="nav-item" aria-current={active ? 'page' : undefined} aria-haspopup={n.children ? 'true' : undefined} onClick={() => go(n.children?.[0].view)}>
+                  <n.icon size={18} aria-hidden />
+                  <span>{n.label}</span>
+                  {s.blueprint && <span className="uc">{n.uc}</span>}
+                  {n.children && <ChevronRight size={15} aria-hidden className="nav-caret" />}
+                </button>
+                {n.children && active && (
+                  <div className="nav-sub" role="group" aria-label={`${n.label} pages`}>
+                    {n.children.map((c) => (
+                      <button key={c.view} className="nav-subitem" aria-current={page === n.page && current === c.view ? 'true' : undefined} onClick={() => go(c.view)}>{c.label}</button>
+                    ))}
+                  </div>
+                )}
+                {n.children && !active && (
+                  <div className="flyout" role="group" aria-label={`${n.label} pages`}>
+                    <div className="flyout-title">{n.label}</div>
+                    {n.children.map((c) => (
+                      <button key={c.view} className="flyout-item" onClick={() => go(c.view)}>
+                        <strong>{c.label}</strong>
+                        <span>{c.hint}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
         <div className="rail-foot">
           <button className="rail-btn wide demo-btn" onClick={() => setDemoOpen(true)}>
@@ -118,6 +176,19 @@ export function AppShell({ children, title, crumbs, actions }) {
             )}
           </div>
         </header>
+        {(() => {
+          // On phones the side menu becomes a bottom bar, so show the sub-pages as tabs at the top.
+          const sec = nav.find((n) => n.page === page);
+          if (!sec?.children) return null;
+          const cur = sec.children.some((c) => c.view === params.view) ? params.view : sec.children[0].view;
+          return (
+            <div className="subtabs" role="tablist" aria-label={`${sec.label} pages`}>
+              {sec.children.map((c) => (
+                <button key={c.view} role="tab" aria-selected={cur === c.view} onClick={() => navigate(page, { course: params.course, view: c.view })}>{c.label}</button>
+              ))}
+            </div>
+          );
+        })()}
         <main id="main" className="content" tabIndex={-1}>{children}</main>
       </div>
 
@@ -182,7 +253,7 @@ export function NotificationCentre({ onClose }) {
               <div className="row" style={{ marginTop: 6 }}>
                 <span className="tiny muted">{fmtAgo(n.createdAt)} · {n.channel === 'alert' ? 'Data alert' : 'Email subscription'}</span>
                 <span className="spacer" />
-                <button className="btn sm" onClick={() => { onClose(); navigate(n.channel === 'alert' ? 'overview' : 'alerts', { course: n.courseId, ...(n.channel === 'alert' ? { filter: 'atrisk' } : { preview: n.id }) }); }}>
+                <button className="btn sm" onClick={() => { onClose(); navigate(n.channel === 'alert' ? 'overview' : 'alerts', { course: n.courseId, ...(n.channel === 'alert' ? { view: 'students', filter: 'atrisk' } : { view: 'inbox', preview: n.id }) }); }}>
                   {n.channel === 'alert' ? 'Review students' : 'View email'}
                 </button>
               </div>

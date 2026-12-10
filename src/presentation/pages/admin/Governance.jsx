@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { SlidersHorizontal, Cpu, ScrollText, Save, CheckCircle2, AlertTriangle } from 'lucide-react';
-import { AppShell } from '../../shell/AppShell.jsx';
+import { AppShell, useView } from '../../shell/AppShell.jsx';
 import { Bp, Banner, useStore, fmtDateTime, fmtAgo } from '../../components/ui.jsx';
 import { store } from '../../../data/dataStore.js';
 import { RiskCriteria } from '../../../data/models.js';
@@ -15,6 +15,12 @@ export function Governance() {
   const changed = review !== s.criteria.reviewThreshold || monitor !== s.criteria.monitorThreshold;
   const invalid = monitor >= review;
   const m = modelStatus();
+  const view = useView('governance');
+  const head = {
+    criteria: ['Risk thresholds', 'When a student is flagged. Used everywhere in SAGE; only administrators can change them.'],
+    model: ['Prediction model', 'The risk model runs outside SAGE. Check whether its results are reliable this week.'],
+    audit: ['Activity log', 'Uploads, checks, updates, sign-ins and setting changes'],
+  }[view];
 
   const preview = (c) => {
     const draft = new RiskCriteria({ reviewThreshold: review, monitorThreshold: monitor });
@@ -33,9 +39,9 @@ export function Governance() {
   };
 
   return (
-    <AppShell title="Settings" crumbs="Agreed risk thresholds, model quality and audit log">
-      <div className="grid g-main" style={{ alignItems: 'start' }}>
-        <div className="stack">
+    <AppShell title={head[0]} crumbs={head[1]}>
+      <div className="stack" style={{ maxWidth: view === 'audit' ? undefined : 860 }}>
+        {view === 'criteria' && <>
           <Bp layer="data" tech="Model parameters in one location (What-if / parameter table)" trace="NFR-26 · NFR-27 · C-07" className="card">
             <div className="card-head">
               <SlidersHorizontal size={18} aria-hidden />
@@ -80,8 +86,10 @@ export function Governance() {
             ))}
           </Bp>
 
+        </>}
+        {view === 'audit' && <>
           <Bp layer="iam" tech="Power BI activity log + SharePoint audit (retained ≥ 90 days)" trace="C-06 · NFR-09" className="card flush">
-            <div className="row" style={{ padding: '14px 18px' }}><ScrollText size={18} aria-hidden /><h2 className="card-title">Audit log</h2><span className="spacer" /><span className="tiny muted">Uploads, status changes, refreshes, access and settings</span></div>
+            <div className="row" style={{ padding: '14px 18px' }}><ScrollText size={18} aria-hidden /><h2 className="card-title">Latest activity</h2><span className="spacer" /><span className="tiny muted">Uploads, status changes, refreshes, access and settings</span></div>
             <div className="table-wrap" style={{ maxHeight: 360 }}>
               <table className="data">
                 <thead><tr><th>When</th><th>Who</th><th>Action</th><th>Target</th><th>Detail</th></tr></thead>
@@ -93,9 +101,9 @@ export function Governance() {
               </table>
             </div>
           </Bp>
-        </div>
-
-        <Bp layer="external" tech="Python (scikit-learn) model card" trace="NFR-19 · C-02 · C-08" className="card" style={{ position: 'sticky', top: 96 }}>
+        </>}
+        {view === 'model' && <>
+        <Bp layer="external" tech="Python (scikit-learn) model card" trace="NFR-19 · C-02 · C-08" className="card">
           <div className="card-head">
             <Cpu size={18} aria-hidden />
             <div><h2 className="card-title">Predictive model card</h2><p className="card-sub">Runs outside SAGE</p></div>
@@ -114,6 +122,7 @@ export function Governance() {
           <hr className="divider" />
           <p className="footnote">Supports lecturer review only. SAGE never records academic decisions.</p>
         </Bp>
+        </>}
       </div>
     </AppShell>
   );

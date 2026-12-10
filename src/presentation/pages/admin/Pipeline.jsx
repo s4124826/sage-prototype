@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { Upload, ShieldCheck, Merge, Cpu, RefreshCw, Check, AlertTriangle, Loader2, CheckCircle2, Circle, LifeBuoy, History, XCircle, Users, Link2, Unlink } from 'lucide-react';
-import { AppShell } from '../../shell/AppShell.jsx';
+import { AppShell, useView } from '../../shell/AppShell.jsx';
 import { Bp, Banner, FileStatusChip, useStore, fmtAgo, fmtDateTime } from '../../components/ui.jsx';
 import { store } from '../../../data/dataStore.js';
 import { COURSES, CURRENT_WEEK } from '../../../data/seed.js';
 import { STUDENT_DATASETS, typeByKey } from '../../../ingestion/datasetTypes.js';
 import { FileStatus } from '../../../data/models.js';
 import { consolidate, runRefresh } from '../../../processing/pipelineServices.js';
-import { navigate } from '../../router.js';
+import { navigate, useRoute } from '../../router.js';
 
 const STATIONS = [
   { key: 'upload', label: 'Upload', icon: Upload, layer: 'Ingestion' },
@@ -41,25 +41,31 @@ const STATE_TEXT = { done: 'Done', current: 'Next step', blocked: 'Needs correct
 
 export function Pipeline() {
   const s = useStore();
-  const [courseId, setCourseId] = useState('ISYS2101');
+  const { params } = useRoute();
+  const view = useView('pipeline');
+  const [courseId, setCourseId] = useState(params.course || 'ISYS2101');
   const live = s.versions.find((v) => v.version === s.liveVersion);
+  const head = {
+    progress: ['Progress by course', `Week ${CURRENT_WEEK}: where each course is, from upload to the lecturer dashboard`],
+    combine: ['Combine files', 'Join the five checked files into one view per course'],
+    publish: ['Publish update', 'Send the checked data to lecturers and trigger their alerts'],
+  }[view];
 
   const openStation = (cid, key) => {
     setCourseId(cid);
     if (key === 'upload') navigate('library');
     else if (key === 'validate') navigate('validation');
     else if (key === 'score') navigate('library');
-    else document.getElementById(key === 'consolidate' ? 'consolidate-panel' : 'refresh-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    else navigate('pipeline', { view: key === 'consolidate' ? 'combine' : 'publish', course: cid });
   };
 
   return (
-    <AppShell title="Data pipeline" crumbs={`Week ${CURRENT_WEEK}: from uploaded files to the lecturer dashboard`}>
+    <AppShell title={head[0]} crumbs={head[1]}>
       <div className="stack">
-        <Bp layer="processing" tech="Layered flow: SharePoint → Power Query → semantic model → report" trace="UC-01 → UC-03 → UC-05 · Section 2.1.2" note="The metro line is the Layered Architecture drawn as a working screen: each station is a layer boundary." className="card">
+        {view === 'progress' && <Bp layer="processing" tech="Layered flow: SharePoint → Power Query → semantic model → report" trace="UC-01 → UC-03 → UC-05 · Section 2.1.2" note="The metro line is the Layered Architecture drawn as a working screen: each station is a layer boundary." className="card">
           <div className="card-head">
             <div>
-              <h2 className="card-title">Progress by course</h2>
-              <p className="card-sub">Click a step to open it. The dashed step runs outside SAGE.</p>
+              <p className="card-sub" style={{ marginTop: 0 }}>Click a step to open it. The dashed step runs outside SAGE.</p>
             </div>
           </div>
           <div className="metro" style={{ gridTemplateColumns: '170px repeat(5, minmax(0, 1fr))' }} role="table" aria-label="Pipeline status by course">
@@ -91,21 +97,18 @@ export function Pipeline() {
               );
             })}
           </div>
-        </Bp>
+        </Bp>}
 
-        <Bp layer="data" tech="Last valid published dataset (C-05)" trace="NFR-15 · AF-03.3" className="safety-net">
+        {view !== 'combine' && <Bp layer="data" tech="Last valid published dataset (C-05)" trace="NFR-15 · AF-03.3" className="safety-net">
           <LifeBuoy size={22} color="var(--good-text)" aria-hidden />
           <div style={{ flex: 1 }}>
             <strong>Lecturers are seeing version {s.liveVersion}</strong>
             <div className="small muted">Published {live ? fmtDateTime(live.publishedAt) : ''}. It stays live until a new update succeeds.</div>
           </div>
+        </Bp>}
 
-        </Bp>
-
-        <div className="grid g-2" style={{ alignItems: 'start' }}>
-          <ConsolidationPanel courseId={courseId} setCourseId={setCourseId} />
-          <RefreshPanel />
-        </div>
+        {view === 'combine' && <div style={{ maxWidth: 820 }}><ConsolidationPanel courseId={courseId} setCourseId={setCourseId} /></div>}
+        {view === 'publish' && <div style={{ maxWidth: 820 }}><RefreshPanel /></div>}
       </div>
     </AppShell>
   );

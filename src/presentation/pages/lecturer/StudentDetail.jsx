@@ -53,7 +53,7 @@ export function StudentDetail() {
   const { params } = useRoute();
   const courseId = params.course;
   const student = STUDENTS[courseId]?.find((x) => x.id === params.id);
-  const back = () => navigate('overview', { course: courseId });
+  const back = () => (window.history.length > 1 ? window.history.back() : navigate('overview', { course: courseId, view: 'students' }));
 
   if (!student || !canViewCourse(s.session.user, courseId)) {
     return (
@@ -83,7 +83,7 @@ export function StudentDetail() {
     <AppShell title={m.name} crumbs={`Student ${m.id} · ${course.id} ${course.name}`}>
       <div className="stack">
         <div>
-          <button className="btn" onClick={back}><ArrowLeft size={16} aria-hidden /> Back to student list</button>
+          <button className="btn" onClick={back}><ArrowLeft size={16} aria-hidden /> Back</button>
         </div>
 
         <div className="grid g-main" style={{ alignItems: 'start' }}>
