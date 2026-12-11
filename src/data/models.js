@@ -11,8 +11,11 @@ export const RiskBand = Object.freeze({
   REVIEW: 'Review suggested', // meets the agreed risk criteria (at-risk)
   MONITOR: 'Monitor',
   NONE: 'No current concern',
-  UNAVAILABLE: 'Assessment unavailable',
 });
+
+/** AF-05.3 / AC-19: a student without a usable result is labelled with this text, but it is NOT a risk band.
+ *  A1 UC-05 post-condition: "Unavailable assessments do not generate a risk classification". */
+export const RESULT_UNAVAILABLE = 'Assessment unavailable';
 
 export class User {
   constructor({ id, name, email, role, title }) {
@@ -104,8 +107,9 @@ export class RiskCriteria {
   constructor({ reviewThreshold = 0.7, monitorThreshold = 0.45, updatedBy, updatedAt } = {}) {
     Object.assign(this, { reviewThreshold, monitorThreshold, updatedBy, updatedAt });
   }
+  /** Returns a RiskBand, or null when there is no usable score (AF-05.3: no classification). */
   classify(score) {
-    if (score == null) return RiskBand.UNAVAILABLE;
+    if (score == null) return null;
     if (score >= this.reviewThreshold) return RiskBand.REVIEW;
     if (score >= this.monitorThreshold) return RiskBand.MONITOR;
     return RiskBand.NONE;

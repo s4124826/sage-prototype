@@ -3,12 +3,12 @@
 // setFileStatus, consolidate, runRefresh), so pages never depend on rules, adapters or observers directly.
 import { store } from '../data/dataStore.js';
 import { FileStatus, ValidationReport, ConsolidatedDataset, PublishedVersion, Notification } from '../data/models.js';
-import { STUDENTS, ORPHAN_RECORDS, CURRENT_WEEK, COURSES, USERS } from '../data/seed.js';
+import { STUDENTS, ORPHAN_RECORDS, CURRENT_WEEK, COURSES, USERS, riskCsvRows } from '../data/seed.js';
 import { typeByKey } from '../ingestion/datasetTypes.js';
 import { rulesFor } from './validationRules.js';
 import { nextId } from '../data/dataStore.js';
 import { atRiskStudents } from '../data/measures.js';
-import { RiskScoreCsvAdapter } from './riskScoreAdapter.js';
+import { matchRiskRows } from './riskScoreAdapter.js';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -138,17 +138,18 @@ export async function runRefresh(onStep) {
     const courseWeeks = { ...live.courseWeeks };
     const moved = [];
     const excluded = [];
+    const imports = {};
     for (const c of COURSES) {
       const cons = store.state.consolidations[c.id];
       const risk = store.latestFile(c.id, CURRENT_WEEK, 'risk_scores');
       if (cons?.week === CURRENT_WEEK && risk?.status === FileStatus.PASSED) {
-        // Adapter: external CSV rows → internal RiskScore objects → stored for this week.
-        if (risk.rows?.length) {
-          const byId = Object.fromEntries(STUDENTS[c.id].map((st) => [st.id, st]));
-          for (const rs of RiskScoreCsvAdapter.toRiskScores(risk.rows)) {
-            if (rs.courseId === c.id && byId[rs.studentId]) byId[rs.studentId].riskByWeek[CURRENT_WEEK] = rs.score;
-          }
-        }
+        // Adapter: external CSV rows → internal RiskScore objects, matched to students in this course (AC-20).
+        // Seeded files keep only a row count in the prototype, so their rows are rebuilt from the synthetic data.
+        const rows = risk.rows?.length ? risk.rows : riskCsvRows(c.id, CURRENT_WEEK);
+        const { matched, summary } = matchRiskRows(rows, { courseId: c.id, week: CURRENT_WEEK, studentIds: STUDENTS[c.id].map((st) => st.id), fileName: risk.filename, at: Date.now() });
+        const byId = Object.fromEntries(STUDENTS[c.id].map((st) => [st.id, st]));
+        for (const rs of matched) byId[rs.studentId].riskByWeek[CURRENT_WEEK] = rs.score;
+        imports[c.id] = summary;
         courseWeeks[c.id] = CURRENT_WEEK;
         moved.push(c.id);
       } else if (cons?.week === CURRENT_WEEK && risk && risk.status !== FileStatus.PASSED) {
@@ -157,11 +158,16 @@ export async function runRefresh(onStep) {
     }
     const version = store.state.liveVersion + 1;
     const now = Date.now();
+    const skippedNotes = Object.values(imports).filter((i) => i.skipped).map((i) => `${i.courseId}: ${i.skipped} risk-score row${i.skipped > 1 ? 's' : ''} not used`);
     store.update((s) => {
       s.versions.push(new PublishedVersion({ version, publishedAt: now, courseWeeks, note: moved.length ? `Week ${CURRENT_WEEK} published for ${moved.join(', ')}` : 'No new data' }));
       s.liveVersion = version;
-      s.refreshHistory.push({ id: nextId('r'), at: now, ok: true, version, durationMin: Math.max(1, Math.round((now - started) / 60000)), note: `${moved.length} course(s) moved to week ${CURRENT_WEEK}${excluded.length ? `; excluded: ${excluded.join(', ')}` : ''}` });
+      Object.assign(s.riskImports, imports);
+      s.refreshHistory.push({ id: nextId('r'), at: now, ok: true, version, durationMin: Math.max(1, Math.round((now - started) / 60000)), note: `${moved.length} course(s) moved to week ${CURRENT_WEEK}${excluded.length ? `; excluded: ${excluded.join(', ')}` : ''}${skippedNotes.length ? `; ${skippedNotes.join('; ')}` : ''}` });
     });
+    for (const i of Object.values(imports)) {
+      store.log('Risk-score import', `${i.courseId} · week ${i.week}`, `${i.imported} of ${i.total} rows matched${i.skipped ? `; ${i.skipped} not used (${i.unmatched.length} unmatched, ${i.invalid.length} unreadable)` : ''}`, 'System');
+    }
     const after = Object.fromEntries(COURSES.map((c) => [c.id, atRiskStudents(c.id).length]));
     const dayKey = new Date(now).toISOString().slice(0, 10);
     store.update(() => refreshPublisher.notify({ now, before, after, dayKey }));

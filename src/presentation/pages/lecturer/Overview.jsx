@@ -32,10 +32,12 @@ export function CourseSlicer({ courseId, onSelect }) {
   );
 }
 
-export function AccessDenied({ courseId, onBack }) {
+/** Shown when RLS withholds a course. `trace` names the alternative flow of the page's use case
+ *  (AF-04.1 dashboard, AF-05.1 predictive results, AF-07.2 alerts). */
+export function AccessDenied({ courseId, onBack, trace = 'AF-04.1 · TC-04-03' }) {
   const c = COURSES.find((x) => x.id === courseId);
   return (
-    <Bp layer="iam" tech="Power BI row-level security" trace="AF-04.1 · TC-04-03" className="card">
+    <Bp layer="iam" tech="Power BI row-level security" trace={trace} className="card">
       <Empty icon={Lock} title={`${c.id} is not one of your courses`}
         action={<button className="btn primary" onClick={onBack}>Back to my course</button>}>
         You can only see students in courses you teach. If this is wrong, contact the data team.
@@ -131,7 +133,7 @@ function CourseView({ courseId, view, initialFilter }) {
   const lmsFirst = trend.find((t) => t.lms != null)?.lms;
   const chg = (now, prev, unit = '', digits = 0) => (now == null || prev == null ? null : Math.abs(now - prev) < 0.05 ? 'Same as last week' : `${now > prev ? '↑' : '↓'} ${Math.abs(now - prev).toFixed(digits)}${unit} from last week`);
   const monitorN = rows.filter((r) => r.band === RiskBand.MONITOR).length;
-  const unavailN = rows.filter((r) => r.band === RiskBand.UNAVAILABLE).length;
+  const unavailN = rows.filter((r) => r.band == null).length; // AF-05.3: no result, no band
   const missingN = rows.filter((r) => r.missing > 0).length;
   const lessActiveN = rows.filter((r) => r.lmsTrend != null && r.lmsTrend <= -0.1).length;
   const actGroups = [
@@ -328,7 +330,7 @@ function CourseView({ courseId, view, initialFilter }) {
         <div className="legend-list" style={{ padding: '12px 22px 16px', borderTop: '1px solid var(--line)' }}>
           <span><RiskChip band={RiskBand.REVIEW} compact /> worth checking in</span>
           <span><RiskChip band={RiskBand.MONITOR} compact /> keep an eye on</span>
-          <span><RiskChip band={RiskBand.UNAVAILABLE} compact /> not enough data yet</span>
+          <span><RiskChip band={null} compact /> no result yet: not enough model inputs</span>
         </div>
       </Bp>
       </>}

@@ -27,7 +27,7 @@ export function RiskCard({ m }) {
         </div>
       </div>
       {m.score == null ? (
-        <Empty icon={CircleSlash} title="Not available">
+        <Empty icon={CircleSlash} title="Assessment unavailable">
           {store.state.demo.noRiskResults ? 'Risk results did not arrive in the latest update.' : 'Not enough history yet (for example, a late enrolment).'}
         </Empty>
       ) : (
@@ -43,7 +43,12 @@ export function RiskCard({ m }) {
             <span className="tiny muted" style={{ position: 'absolute', top: 14, left: `${mo * 100}%`, transform: 'translateX(-50%)' }}>Monitor</span>
             <span className="tiny muted" style={{ position: 'absolute', top: 14, left: `${rv * 100}%`, transform: 'translateX(-50%)' }}>Review</span>
           </div>
-          {model.indicative && <p className="footnote" style={{ marginTop: 0 }}>Less reliable this week. Rely more on the facts on the left.</p>}
+          {model.indicative && (
+            <p className="footnote" style={{ marginTop: 0 }}>
+              <span className="ribbon" style={{ marginRight: 8 }}>Indicative only</span>
+              The prediction model is below the agreed quality target. Rely more on the facts on the left.
+            </p>
+          )}
         </>
       )}
       <p className="footnote" style={{ marginBottom: 0 }}>This is an estimate, not a grade.</p>

@@ -177,10 +177,26 @@ export function sampleLmsClean() {
   return lmsRows('ISYS2101', 6);
 }
 
+/** Rows in the model's CSV whose student ID passes the format check but is not in this course's student
+ *  information (the same students as ORPHAN_RECORDS), so they cannot be matched at import (AC-20, NFR-18). */
+const RISK_CSV_UNMATCHED = {
+  ISYS2101: [{ student_id: 's3888123', risk_score: '0.41' }],
+  COSC2200: [{ student_id: 's3245991', risk_score: '0.37' }],
+  BUSM2300: [],
+};
+
+/** The risk-score CSV the external model writes for one course and week (FR-18: five columns). */
+export function riskCsvRows(courseId, week) {
+  const row = (studentId, score) => ({ student_id: studentId, course_id: courseId, risk_score: score, model_version: MODEL.version, scoring_date: dateInWeek(week, 2) });
+  const rows = STUDENTS[courseId]
+    .filter((s) => s.riskByWeek[week] != null) // students with insufficient inputs get no row (AF-05.3)
+    .map((s) => row(s.id, s.riskByWeek[week].toFixed(2)));
+  for (const extra of RISK_CSV_UNMATCHED[courseId] || []) rows.push(row(extra.student_id, extra.risk_score));
+  return rows;
+}
+
 export function sampleRiskScores(courseId = 'ISYS2101') {
-  return STUDENTS[courseId]
-    .filter((s) => s.riskByWeek[6] != null)
-    .map((s) => ({ student_id: s.id, course_id: courseId, risk_score: s.riskByWeek[6].toFixed(2), model_version: MODEL.version, scoring_date: dateInWeek(6, 2) }));
+  return riskCsvRows(courseId, 6);
 }
 
 export const SAMPLE_FILES = [

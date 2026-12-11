@@ -4,7 +4,8 @@ import {
   UploadedFile, FileStatus, ConsolidatedDataset, PublishedVersion, RiskCriteria,
   DataAlert, EmailSubscription, Notification, AuditEvent, ValidationReport,
 } from './models.js';
-import { COURSES, STUDENTS, USERS, CURRENT_WEEK, ORPHAN_RECORDS, MODEL, dateInWeek } from './seed.js';
+import { COURSES, STUDENTS, USERS, CURRENT_WEEK, ORPHAN_RECORDS, MODEL, dateInWeek, riskCsvRows } from './seed.js';
+import { matchRiskRows } from '../processing/riskScoreAdapter.js';
 import { DATASET_TYPES, STUDENT_DATASETS } from '../ingestion/datasetTypes.js';
 
 let idCounter = 1000;
@@ -23,7 +24,7 @@ function initialState() {
         id: nextId('f'), courseId: c.id, datasetType: t.key, week: 5, version: 1,
         filename: `${c.id}_${t.key}_wk5.${t.key === 'assessments' ? 'xlsx' : 'csv'}`,
         uploadedBy: USERS.admin.name, uploadedAt: now - 7 * D - 3 * H, status: FileStatus.PASSED,
-        rowCount: t.key === 'lms_activity' ? c.enrolled * 3 : t.key === 'course_info' ? 1 : c.enrolled * (t.key === 'assessments' ? 3 : 1),
+        rowCount: t.key === 'risk_scores' ? riskCsvRows(c.id, 5).length : t.key === 'lms_activity' ? c.enrolled * 3 : t.key === 'course_info' ? 1 : c.enrolled * (t.key === 'assessments' ? 3 : 1),
         sizeKb: t.key === 'lms_activity' ? 9.4 : 3.2,
       }));
     }
@@ -37,7 +38,7 @@ function initialState() {
         id: nextId('f'), courseId: c.id, datasetType: t.key, week: 6, version: 1,
         filename: `${c.id}_${t.key}_wk6.${t.key === 'assessments' ? 'xlsx' : 'csv'}`,
         uploadedBy: USERS.admin.name, uploadedAt: now - (c.id === 'ISYS2101' ? 3 : 20) * H, status: FileStatus.PASSED,
-        rowCount: t.key === 'lms_activity' ? c.enrolled * 3 : t.key === 'course_info' ? 1 : c.enrolled * (t.key === 'assessments' ? 4 : 1),
+        rowCount: t.key === 'risk_scores' ? riskCsvRows(c.id, 6).length : t.key === 'lms_activity' ? c.enrolled * 3 : t.key === 'course_info' ? 1 : c.enrolled * (t.key === 'assessments' ? 4 : 1),
         sizeKb: t.key === 'lms_activity' ? 9.7 : 3.3,
       }));
     }
@@ -57,6 +58,14 @@ function initialState() {
     });
   }
 
+  // AC-20: what the last import of each course's risk-score CSV matched and left out (live week 5 to start with).
+  const riskImports = {};
+  for (const c of COURSES) {
+    const f = files.find((x) => x.courseId === c.id && x.week === 5 && x.datasetType === 'risk_scores');
+    riskImports[c.id] = matchRiskRows(riskCsvRows(c.id, 5), { courseId: c.id, week: 5, studentIds: STUDENTS[c.id].map((s) => s.id), fileName: f.filename, at: now - 7 * D }).summary;
+  }
+  const skippedAtSeed = Object.values(riskImports).filter((i) => i.skipped).map((i) => `${i.courseId}: ${i.skipped} risk-score row${i.skipped > 1 ? 's' : ''} not used`);
+
   const versions = [
     new PublishedVersion({ version: 11, publishedAt: now - 21 * D, courseWeeks: { ISYS2101: 3, COSC2200: 3, BUSM2300: 3 }, note: 'Scheduled refresh' }),
     new PublishedVersion({ version: 12, publishedAt: now - 14 * D, courseWeeks: { ISYS2101: 4, COSC2200: 4, BUSM2300: 4 }, note: 'Scheduled refresh' }),
@@ -66,7 +75,7 @@ function initialState() {
     { id: nextId('r'), at: now - 21 * D, ok: true, version: 11, durationMin: 9, note: 'Imported 3 risk-score files' },
     { id: nextId('r'), at: now - 14 * D - 2 * H, ok: false, version: null, durationMin: 3, note: 'Refresh failed (source file locked). Version 11 stayed live.' },
     { id: nextId('r'), at: now - 14 * D, ok: true, version: 12, durationMin: 11, note: 'Imported 3 risk-score files' },
-    { id: nextId('r'), at: now - 7 * D, ok: true, version: 13, durationMin: 10, note: 'Imported 3 risk-score files' },
+    { id: nextId('r'), at: now - 7 * D, ok: true, version: 13, durationMin: 10, note: `Imported 3 risk-score files${skippedAtSeed.length ? `; ${skippedAtSeed.join('; ')}` : ''}` },
   ];
 
   const alerts = [new DataAlert({ id: nextId('al'), lecturerId: 'L01', courseId: 'ISYS2101', threshold: 5, frequency: 'daily', email: true, lastTriggeredAt: now - 14 * D })];
@@ -118,6 +127,7 @@ function initialState() {
     versions,
     liveVersion: 13,
     refreshHistory,
+    riskImports,
     refreshRunning: false,
     criteria: new RiskCriteria({ reviewThreshold: 0.7, monitorThreshold: 0.45, updatedBy: USERS.admin.name, updatedAt: now - 30 * D }),
     criteriaLog: [{ at: now - 30 * D, by: USERS.admin.name, change: 'Initial criteria: Review suggested ≥ 0.70, Monitor ≥ 0.45', version: '1.0' }],

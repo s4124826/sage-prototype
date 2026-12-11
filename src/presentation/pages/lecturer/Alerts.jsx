@@ -31,7 +31,7 @@ export function Alerts() {
       <div className="stack">
         {view === 'alert' && <HowTo id="alerts" steps={['Pick a number of students', 'Choose how often and where', 'Click “Save”']} />}
         <CourseBar courseId={courseId} onSelect={(id) => navigate('alerts', { course: id, view })} allowed={allowed} />
-        {allowed ? <AlertsView key={`${courseId}-${view}`} courseId={courseId} previewId={params.preview} view={view} /> : <AccessDenied courseId={courseId} onBack={() => navigate('alerts', { course: mine[0].id })} />}
+        {allowed ? <AlertsView key={`${courseId}-${view}`} courseId={courseId} previewId={params.preview} view={view} /> : <AccessDenied courseId={courseId} trace="AF-07.2" onBack={() => navigate('alerts', { course: mine[0].id })} />}
       </div>
     </AppShell>
   );

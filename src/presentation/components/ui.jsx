@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { CheckCircle2, AlertTriangle, XCircle, Clock, HelpCircle, Info, X, ShieldAlert, Eye, CircleSlash } from 'lucide-react';
 import { store } from '../../data/dataStore.js';
-import { FileStatus, RiskBand } from '../../data/models.js';
+import { FileStatus, RiskBand, RESULT_UNAVAILABLE } from '../../data/models.js';
 
 /** Subscribe a view to the Data layer. */
 export function useStore() {
@@ -85,18 +85,26 @@ export function FileStatusChip({ status }) {
   return <span className={`chip ${tone}`}><Icon size={14} aria-hidden />{status}</span>;
 }
 
+/** Shows a risk band, or "Assessment unavailable" when band is null (AF-05.3: that is a status, not a band). */
 export function RiskChip({ band, compact }) {
+  if (band == null) {
+    return (
+      <span className="chip tone-na" title={RESULT_UNAVAILABLE}>
+        <CircleSlash size={14} aria-hidden />
+        {compact ? 'Unavailable' : RESULT_UNAVAILABLE}
+      </span>
+    );
+  }
   const map = {
     [RiskBand.REVIEW]: ['tone-concern', AlertTriangle],
     [RiskBand.MONITOR]: ['tone-watch', Eye],
     [RiskBand.NONE]: ['tone-plain', CheckCircle2],
-    [RiskBand.UNAVAILABLE]: ['tone-na', CircleSlash],
   };
   const [tone, Icon] = map[band] || ['tone-na', HelpCircle];
   return (
     <span className={`chip ${tone}`} title={band}>
       <Icon size={14} aria-hidden />
-      {compact && band === RiskBand.UNAVAILABLE ? 'Unavailable' : band}
+      {band}
     </span>
   );
 }

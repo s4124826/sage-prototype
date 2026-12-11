@@ -86,7 +86,7 @@ export function courseKpis(courseId) {
     atRisk: rows.filter((r) => r.meets).length,
     atRiskPrev: prevRows.filter((r) => r.meets).length,
     monitor: rows.filter((r) => r.band === RiskBand.MONITOR).length,
-    unavailable: rows.filter((r) => r.band === RiskBand.UNAVAILABLE).length,
+    unavailable: rows.filter((r) => r.band == null).length, // AF-05.3: no result, so no band
     newlyMeets: rows.filter((r) => r.newlyMeets).length,
   };
   return res;

@@ -10,7 +10,7 @@ import { pct, tip, axis, StatTile, ChartCard, LegendRow, Gauge } from '../../cha
 import { useColors } from '../../charts/charts.jsx';
 import { courseKpis, courseStudents, weeklyTrend, liveWeek, modelStatus, riskScoreOf } from '../../../data/measures.js';
 import { STUDENTS, ASSESSMENTS, COURSES } from '../../../data/seed.js';
-import { RiskBand } from '../../../data/models.js';
+import { RiskBand, RESULT_UNAVAILABLE } from '../../../data/models.js';
 import { store } from '../../../data/dataStore.js';
 import { navigate } from '../../router.js';
 
@@ -18,7 +18,7 @@ const avg = (xs) => { const v = xs.filter((x) => x != null); return v.length ? v
 
 /** Band colours: status colours carry state, always shown with a label or legend. */
 export function bandColors(c) {
-  return { [RiskBand.REVIEW]: c.concern, [RiskBand.MONITOR]: c.watch, [RiskBand.NONE]: c.ok, [RiskBand.UNAVAILABLE]: '#9ca3af' };
+  return { [RiskBand.REVIEW]: c.concern, [RiskBand.MONITOR]: c.watch, [RiskBand.NONE]: c.ok };
 }
 
 /* ---------- Charts ---------- */
@@ -53,9 +53,12 @@ export function BandsByWeek({ courseId, c }) {
   );
 }
 
+/** Three bands only; percentages are of students who have a result. Students without one are listed apart (AF-05.3). */
 export function BandDonut({ rows, c }) {
   const colors = bandColors(c);
-  const data = [RiskBand.REVIEW, RiskBand.MONITOR, RiskBand.NONE, RiskBand.UNAVAILABLE].map((b) => ({ name: b, value: rows.filter((r) => r.band === b).length }));
+  const scored = rows.filter((r) => r.band != null);
+  const unavailable = rows.length - scored.length;
+  const data = [RiskBand.REVIEW, RiskBand.MONITOR, RiskBand.NONE].map((b) => ({ name: b, value: scored.filter((r) => r.band === b).length }));
   const flagged = data[0].value + data[1].value;
   return (
     <div className="donut-wrap">
@@ -70,11 +73,18 @@ export function BandDonut({ rows, c }) {
         </ResponsiveContainer>
         <div className="donut-center"><strong>{flagged}</strong><span>flagged</span></div>
       </div>
-      <ul className="donut-list">
-        {data.map((d) => (
-          <li key={d.name}><i style={{ background: colors[d.name] }} /><span>{d.name}</span><strong>{d.value}</strong><em>{pct(d.value / rows.length)}</em></li>
-        ))}
-      </ul>
+      <div style={{ flex: 1 }}>
+        <ul className="donut-list">
+          {data.map((d) => (
+            <li key={d.name}><i style={{ background: colors[d.name] }} /><span>{d.name}</span><strong>{d.value}</strong><em>{scored.length ? pct(d.value / scored.length) : '—'}</em></li>
+          ))}
+        </ul>
+        {unavailable > 0 && (
+          <p className="tiny muted" style={{ margin: '8px 0 0' }}>
+            + {unavailable} {RESULT_UNAVAILABLE.toLowerCase()} (no risk group, not in %)
+          </p>
+        )}
+      </div>
     </div>
   );
 }
